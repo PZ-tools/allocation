@@ -1539,9 +1539,16 @@ function impField(row,headers,kind){const i=impIndex(headers,kind);return i<0?''
 function impWhole(x,label){const value=String(x??'').trim();if(!/^\d+$/.test(value))throw Error(label+' 必須為非負整數');return Number(value)}
 function impSku(row,head){return impField(row,head,'sku')}
 function impSpu(row,head,sku){
- const explicit=impField(row,head,'spu');if(explicit)return explicit;
- const suffix=/(?:[-_])(XXL|XL|XS|S|M|L|F)$/i.exec(sku||'');
- return suffix?sku.slice(0,-suffix[0].length):sku;
+ // An explicit master product code has priority; never override an actual SPU.
+ const explicit=impField(row,head,'spu');
+ if(explicit)return explicit;
+ const code=String(sku||'').trim().toUpperCase();
+ // PAZZO 13-character SKU: first nine characters are the SPU.
+ // The last four characters distinguish variants (including PAYC paper-bag sizes).
+ // Keep the full 13-character SKU as the stock and allocation key.
+ if(/^[A-Z0-9]{13}$/.test(code))return code.slice(0,9);
+ const suffix=/(?:[-_])(XXL|XL|XS|S|M|L|F)$/i.exec(code);
+ return suffix?code.slice(0,-suffix[0].length):code;
 }
 function impSize(row,head,sku){
  const explicit=impField(row,head,'size');
