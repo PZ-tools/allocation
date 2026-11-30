@@ -2324,7 +2324,7 @@ const restockAllowedWeekdays={
  南西:[4,5,0],光復:[3,5,0],民族:[4,5,0],板橋:[3,5,0],大隆:[4,5,0]
 };
 const restockArrivalConfig={expanded:false,auditExpanded:false,orderDate:'',arrivals:[],
- initialized:false,saved:false,overrides:{},dateChangeInternal:false};
+ initialized:false,saved:false,overrides:{},dateChangeInternal:false,editingDay:1,weekly:{}};
 function restockLocalISO(date){
  return [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
 }
@@ -2337,23 +2337,43 @@ function restockArrivalISO(weekday){
  start.setDate(start.getDate()+delta);
  return restockLocalISO(start);
 }
+function restockWeeklyDefaults(){
+ return {1:[3,4],2:[],3:[5],4:[],5:[]};
+}
+function restockValidWeekly(value){
+ return value&&[1,2,3,4,5].every(day=>Array.isArray(value[day])&&
+ value[day].every(x=>Number.isInteger(x)&&x>=0&&x<=6));
+}
+function restockApplyActiveDay(){
+ const c=restockArrivalConfig,day=restockOrderWeekday();
+ c.arrivals=[...(c.weekly[day]||[])];
+}
 function restockArrivalReset(){
- const config=restockArrivalConfig;
- let saved=null;
- try{saved=JSON.parse(localStorage.getItem('pazzo-restock-arrival-v2')||'null')}catch(e){}
- const today=new Date(),day=today.getDay();
- const plus=day>=1&&day<=5?0:day===0?1:2;
+ const c=restockArrivalConfig;
+ let previous=null,weekly=null;
+ try{
+  previous=JSON.parse(localStorage.getItem('pazzo-restock-arrival-v2')||'null');
+  weekly=JSON.parse(localStorage.getItem('pazzo-restock-weekly-v1')||'null');
+ }catch(e){}
+ const today=new Date(),day=today.getDay(),plus=day>=1&&day<=5?0:day===0?1:2;
  today.setDate(today.getDate()+plus);
- config.orderDate=restockLocalISO(today);
- config.arrivals=restockDefaultArrival(today.getDay());
- config.saved=false;config.overrides={};
- if(saved&&/^\d{4}-\d{2}-\d{2}$/.test(saved.orderDate||'')&&
-    [1,2,3,4,5].includes(restockIsoDay(saved.orderDate))&&
-    Array.isArray(saved.arrivals)&&saved.arrivals.every(n=>Number.isInteger(n)&&n>=0&&n<=6)){
-  config.orderDate=saved.orderDate;config.arrivals=[...new Set(saved.arrivals)];config.saved=true;
+ c.orderDate=restockLocalISO(today);
+ c.weekly=restockWeeklyDefaults();
+ if(restockValidWeekly(weekly)){
+  c.weekly=Object.fromEntries([1,2,3,4,5].map(d=>[d,[...new Set(weekly[d])]]));
+  c.saved=true;
+ }else{
+  c.saved=false;
+  if(previous&&Array.isArray(previous.arrivals)&&/^\d{4}-\d{2}-\d{2}$/.test(previous.orderDate||'')){
+   const oldDay=restockIsoDay(previous.orderDate);
+   if(oldDay>=1&&oldDay<=5&&previous.arrivals.every(n=>Number.isInteger(n)&&n>=0&&n<=6))
+    c.weekly[oldDay]=[...new Set(previous.arrivals)];
+  }
  }
- config.expanded=false;config.auditExpanded=false;config.initialized=true;
- guided.date=config.orderDate;guided.dateConfirmed=config.saved;
+ c.editingDay=restockIsoDay(c.orderDate);
+ c.overrides={};c.expanded=false;c.auditExpanded=false;c.initialized=true;
+ restockApplyActiveDay();
+ guided.date=c.orderDate;guided.dateConfirmed=c.saved;
 }
 function restockArrivalDirty(){
  const config=restockArrivalConfig;config.saved=false;config.overrides={};
@@ -2361,56 +2381,64 @@ function restockArrivalDirty(){
  guided.dateConfirmed=false;
 }
 function restockArrivalChangeOrder(weekday){
- const day=Number(weekday);if(mode!=='restock'||day<1||day>5)return;
- const now=new Date(),target=new Date(now.getFullYear(),now.getMonth(),now.getDate(),12);
- target.setDate(target.getDate()+day-(target.getDay()||7));
- const iso=restockLocalISO(target);
- restockArrivalConfig.orderDate=iso;restockArrivalConfig.arrivals=restockDefaultArrival(day);
- restockArrivalDirty();guided.date=iso;guided.error='';guideRender();
+ const day=Number(weekday);
+ if(mode!=='restock'||day<1||day>5)return;
+ // Switch the weekday being edited. Do not alter the batch date or other weekdays.
+ restockArrivalConfig.editingDay=day;
+ guideRender();
 }
 function restockArrivalChangeDate(value){
  const day=restockIsoDay(value);
  if(!Number.isFinite(day)||day<1||day>5){guideAlert('打單日請選擇週一至週五');guideRender();return}
- restockArrivalConfig.orderDate=value;
- restockArrivalConfig.arrivals=restockDefaultArrival(day);
+ const c=restockArrivalConfig;
+ c.orderDate=value;c.editingDay=day;
+ restockApplyActiveDay();
  restockArrivalDirty();guided.date=value;guided.error='';guideRender();
 }
 function restockArrivalToggle(day){
- const num=Number(day),list=restockArrivalConfig.arrivals;
+ const num=Number(day),c=restockArrivalConfig;
  if(!Number.isInteger(num)||num<0||num>6)return;
- restockArrivalConfig.arrivals=list.includes(num)?list.filter(x=>x!==num):[...list,num];
- restockArrivalDirty();guideRender();
+ const list=c.weekly[c.editingDay]||[];
+ c.weekly[c.editingDay]=list.includes(num)?list.filter(x=>x!==num):[...list,num];
+ // Only an actual change to the current batch weekday invalidates its existing audit.
+ if(c.editingDay===restockOrderWeekday()){
+  restockApplyActiveDay();
+  restockArrivalDirty();
+ }else c.saved=false;
+ guideRender();
 }
 async function restockArrivalSave(){
  const c=restockArrivalConfig;
- if(!c.arrivals.length){guideAlert('請先選擇至少一天到貨日');return}
- if(c.orderDate!==guided.date)guided.date=c.orderDate;
+ if(!restockValidWeekly(c.weekly)){guideAlert('星期設定無效，請重新檢查');return}
+ if(!c.weekly[restockOrderWeekday()].length){guideAlert('本次打單日請選擇至少一天到貨日');return}
+ try{
+  localStorage.setItem('pazzo-restock-weekly-v1',JSON.stringify(c.weekly));
+  localStorage.setItem('pazzo-restock-arrival-v2',JSON.stringify({
+   orderDate:c.orderDate,arrivals:c.weekly[restockOrderWeekday()]
+  }));
+ }catch(e){c.saved=false;guideAlert('瀏覽器未允許保存設定，請確認儲存空間或隱私模式');guideRender();return}
  c.saved=true;
- try{localStorage.setItem('pazzo-restock-arrival-v2',JSON.stringify({orderDate:c.orderDate,arrivals:c.arrivals}))}
- catch(e){c.saved=false;guideAlert('瀏覽器未允許保存設定，請確認儲存空間或隱私模式');guideRender();return}
+ restockApplyActiveDay();
  await guideConfirmDate();
  if(!guided.dateConfirmed)c.saved=false;
  guideRender();
 }
 function restockArrivalMarkup(){
- const c=restockArrivalConfig,weekday=restockOrderWeekday();
- const summary='打單：'+restockDayNames[weekday]+'｜到貨：'+
-  (c.arrivals.length?c.arrivals.map(d=>restockDayNames[d]).join('、'):'未選擇')+
-  '｜'+(c.saved?'已儲存':'尚未儲存');
+ const c=restockArrivalConfig,weekday=c.editingDay;
  const orders=[1,2,3,4,5].map(day=>'<button type="button" class="'+(weekday===day?'primary':'')+
   '" aria-pressed="'+(weekday===day)+'" onclick="restockArrivalChangeOrder('+day+')">'+restockDayNames[day]+'</button>').join('');
  const arrivals=[1,2,3,4,5,6,0].map(day=>{
-  const on=c.arrivals.includes(day);
+  const on=(c.weekly[weekday]||[]).includes(day);
   return '<button type="button" class="'+(on?'primary':'')+'" aria-pressed="'+on+
    '" onclick="restockArrivalToggle('+day+')">'+(on?'✓ ':'')+restockDayNames[day]+'</button>';
  }).join('');
  return '<section class="restock-arrival"><button type="button" class="restock-arrival-title" '+
   'aria-expanded="'+c.expanded+'" onclick="restockArrivalConfig.expanded=!restockArrivalConfig.expanded;guideRender()">'+
-  '<b>01｜設定到貨日</b><span class="restock-collapse-cue"><span>'+(c.expanded?'收合':'展開')+'</span><span class="restock-collapse-arrow" aria-hidden="true"><i class="'+(c.expanded?'is-up':'is-down')+'"></i></span></span></button>'+
-  (!c.expanded?'<p class="sub">'+summary+'</p>':
-   '<div class="restock-arrival-field"><span>打單日（單選）</span><div class="restock-arrival-buttons">'+orders+'</div></div>'+
+  '<b>01｜設定到貨日</b><span class="restock-collapse-cue"><span>'+(c.expanded?'收合':'展開')+
+  '</span><span class="restock-collapse-arrow" aria-hidden="true"><i class="'+(c.expanded?'is-up':'is-down')+'"></i></span></span></button>'+
+  (c.expanded?'<div class="restock-arrival-field"><span>打單日（切換編輯，不會清除其他天設定）</span><div class="restock-arrival-buttons">'+orders+'</div></div>'+
    '<div class="restock-arrival-field"><span>到貨日（可複選）</span><div class="restock-arrival-buttons">'+arrivals+'</div></div>'+
-   '<div class="restock-arrival-actions"><span class="sub">'+summary+'</span><button type="button" class="primary" onclick="restockArrivalSave()">儲存</button></div>')+
+   '<div class="restock-arrival-actions"><button type="button" class="primary" onclick="restockArrivalSave()">儲存</button></div>':'')+
   '</section>';
 }
 function restockParseTabDate(tabName){
