@@ -2659,6 +2659,16 @@ guideSetDate=function(value){
  restockArrivalOriginalGuideSetDate(value);
 };
 const restockArrivalOriginalAutoChoose=guideAutoChoose;
+/* Monday split: prefer each store's usual Wednesday/Thursday arrival.
+   Do not apply this preference to other print days or guess an unknown store. */
+function restockMondayRegularDate(store,date){
+ if(restockOrderWeekday()!==1||!restockArrivalConfig.arrivals.includes(3)||
+    !restockArrivalConfig.arrivals.includes(4))return true;
+ if(!store||!restockAllowedWeekdays[store])return true;
+ const usual=restockAllowedWeekdays[store].includes(3)?3:
+             restockAllowedWeekdays[store].includes(4)?4:null;
+ return usual===null||restockIsoDay(date)===usual;
+}
 function restockBrandTabStatus(tabName,filename){
  const tab=String(tabName||'').replace(/[\s　「」]/g,''),file=String(filename||'');
  // An explicit non-PZ parenthesized brand code is not PAZZO demand.
@@ -2700,6 +2710,14 @@ guideAutoChoose=async function(file){
    continue;
   }
   const selected=tab.dates;
+  const filenameStore=impGuessedStore(file.name);
+  if(selected.length===1&&filenameStore&&!restockMondayRegularDate(filenameStore,selected[0])){
+   file.arrivalReview.push({index:tab.index,name:tab.name,date:selected[0],
+    reason:'此分頁為'+restockDayNames[restockIsoDay(selected[0])]+'到貨；'+filenameStore+
+     '平常為'+restockDayNames[restockAllowedWeekdays[filenameStore].includes(3)?3:4]+
+     '到貨，請確認本次是否例外分兩天'});
+   continue;
+  }
   if(selected.length!==1){
    file.arrivalReview.push({index:tab.index,name:tab.name,date:'',
     reason:'名稱可能對應多個本次到貨日，需人工確認'});
