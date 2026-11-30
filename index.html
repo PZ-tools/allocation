@@ -2647,6 +2647,16 @@ guideSetDate=function(value){
  restockArrivalOriginalGuideSetDate(value);
 };
 const restockArrivalOriginalAutoChoose=guideAutoChoose;
+function restockBrandTabStatus(tabName,filename){
+ const tab=String(tabName||'').replace(/[\s　「」]/g,''),file=String(filename||'');
+ if(/\((?:MS|美學)\)/i.test(tab))return 'exclude';
+ if(!/ATT/i.test(file))return 'accept';
+ if(/PAZZO|(?:^|[^A-Z])PZ(?:[^A-Z]|$)/i.test(tab))return 'accept';
+ if(/補貨/i.test(tab)&&!/\([A-Z]{2,}\)/i.test(tab))return 'accept';
+ // Bare dates and incomplete '(PA' cannot establish the brand in a mixed-brand ATT file.
+ if(/^\d{3,4}$/.test(tab)||/\(PA(?:\)|$)/i.test(tab))return 'review';
+ return 'exclude';
+}
 guideAutoChoose=async function(file){
  if(mode!=='restock'||file.kind!=='demand')return restockArrivalOriginalAutoChoose(file);
  file.arrivalParts=[];file.arrivalReview=[];
@@ -2655,7 +2665,13 @@ guideAutoChoose=async function(file){
  const issues=[];
  for(const tab of sheets){
   if(!tab.dates.length)continue; // Historic tabs outside this batch are irrelevant.
-  if(!guideBrandMatch(tab.name,file.name))continue;
+  const brand=restockBrandTabStatus(tab.name,file.name);
+  if(brand==='exclude')continue;
+  if(brand==='review'){
+   file.arrivalReview.push({index:tab.index,name:tab.name,date:tab.dates.length===1?tab.dates[0]:'',
+    reason:'品牌標記不完整，需確認是否為 PAZZO'});
+   continue;
+  }
   const selected=tab.dates.filter(restockDateAllowed);
   if(selected.length!==1){
    file.arrivalReview.push({index:tab.index,name:tab.name,date:tab.dates.length===1?tab.dates[0]:'',
