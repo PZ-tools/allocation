@@ -2096,7 +2096,12 @@ impDemandTable=function(data,source){
    out.push({sku:longSku,spu:explicitNine,lookup9:explicitNine,store:c.store,zone,
      size:impField(row,head,'size')||(head.includes('尺碼')?String(row[head.indexOf('尺碼')]||''):''),
      color:impField(row,head,'color'),name:impField(row,head,'name'),
-     period:impField(row,head,'period'),qty,source});
+     period:impField(row,head,'period'),qty,source,
+     ...(mode==='restock'?{
+      restockCodeId:source+'|'+j+'|'+c.store+'|'+zone,
+      originalSku:barcode||sku,
+      originalSpu:nineIdx<0?explicitNine:String(row[nineIdx]||'').trim().toUpperCase()
+     }:{})});
   }
  }
  if(noCode)throw Error(source+'：'+noCode+' 筆需求缺少有效 9 碼貨號或 13 碼條碼');
@@ -2649,7 +2654,7 @@ function restockCorrectCode(index){
  const apply=row=>{
   const rowId=row.restockCodeId||[row.source,row.store,row.zone,String(row.sku||'').trim().toUpperCase()].join('|');
   if(rowId!==id)return;
-  row.sku=newSku;row.spu=newSpu;
+  row.sku=newSku;row.spu=newSpu;row.lookup9=newSpu;
  };
  for(const part of file.arrivalParts||[])for(const r of part.entries)apply(r);
  for(const r of file.entries||[])apply(r);
