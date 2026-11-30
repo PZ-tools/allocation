@@ -2102,7 +2102,7 @@ function guideRender(){
  guideFileMarkup('demand')+
  '<p class="sub">'+(demand.length?'已辨識 '+demand.length+' 筆需求':'尚未匯入需求')+'</p>'+
  (errors.length?'<p class="warn">'+esc(errors.slice(0,3).join('；'))+'</p>':'')+
- '<button class="primary" onclick="guideNext(2)" '+(!demand.length||errors.length||(mode==='new'&&!newConfirmed)||(!guided.dateConfirmed)?'disabled':'')+'>確認需求並整理貨號 →</button>';
+ '<button class="primary" onclick="guideNext(2)" '+(!demand.length||errors.length||(mode==='new'&&!newConfirmed)||(!guided.dateConfirmed)?'disabled':'')+'>整理貨號 →</button>';
  if(stage===2){
   guided.batch=Math.min(guided.batch,Math.max(0,count-1));
   const visible=codes.slice(guided.batch*100,(guided.batch+1)*100);
@@ -2275,6 +2275,152 @@ function guideMount(){
  guideRender();
 }
 guideMount();
+
+/* Restock arrival weekday selection. Added before the unchanged demand import step. */
+const restockDayNames=['週日','週一','週二','週三','週四','週五','週六'];
+const restockArrivalConfig={expanded:true,orderDate:'',arrivals:[],initialized:false};
+function restockLocalISO(date){
+ return [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
+}
+function restockOrderWeekday(){return new Date((restockArrivalConfig.orderDate||guided.date)+'T12:00:00').getDay()}
+function restockDefaultArrival(day){return day===1?[3,4]:day===3?[5,0]:[]}
+function restockArrivalISO(weekday){
+ const start=new Date((restockArrivalConfig.orderDate||guided.date)+'T12:00:00');
+ const delta=(weekday-start.getDay()+7)%7||7;
+ start.setDate(start.getDate()+delta);
+ return restockLocalISO(start);
+}
+function restockArrivalReset(){
+ const now=new Date(),day=now.getDay();
+ const next=day>=1&&day<=5?0:day===0?1:2;
+ now.setDate(now.getDate()+next);
+ restockArrivalConfig.orderDate=restockLocalISO(now);
+ restockArrivalConfig.arrivals=restockDefaultArrival(now.getDay());
+ restockArrivalConfig.expanded=true;
+ restockArrivalConfig.initialized=true;
+ if(mode==='restock'&&guided.date!==restockArrivalConfig.orderDate){
+  guided.date=restockArrivalConfig.orderDate;guided.dateConfirmed=false;
+ }
+}
+function restockArrivalChangeOrder(weekday){
+ if(mode!=='restock'||guided.stage!==1)return;
+ const day=Number(weekday);
+ if(!Number.isInteger(day)||day<1||day>5)return;
+ const now=new Date(),target=new Date(now.getFullYear(),now.getMonth(),now.getDate(),12);
+ const diff=day-(target.getDay()||7);
+ target.setDate(target.getDate()+diff);
+ const iso=restockLocalISO(target);
+ restockArrivalConfig.orderDate=iso;
+ restockArrivalConfig.arrivals=restockDefaultArrival(day);
+ if(guided.date!==iso)guideSetDate(iso);
+ else guideRender();
+}
+function restockArrivalChangeDate(value){
+ if(mode!=='restock')return;
+ const date=new Date(value+'T12:00:00');
+ if(!Number.isFinite(date.getTime()))return;
+ restockArrivalConfig.orderDate=value;
+ restockArrivalConfig.arrivals=restockDefaultArrival(date.getDay());
+ guideRender();
+}
+function restockArrivalToggle(day){
+ const num=Number(day),list=restockArrivalConfig.arrivals;
+ if(!Number.isInteger(num)||num<0||num>6)return;
+ restockArrivalConfig.arrivals=list.includes(num)?list.filter(x=>x!==num):[...list,num];
+ guideRender();
+}
+function restockArrivalMarkup(){
+ const c=restockArrivalConfig,weekday=restockOrderWeekday();
+ const summary='打單：'+restockDayNames[weekday]+'｜到貨：'+
+  (c.arrivals.length?c.arrivals.map(d=>restockDayNames[d]).join('、'):'未選擇');
+ const orderButtons=[1,2,3,4,5].map(day=>'<button type="button" class="'+(weekday===day?'primary':'')+
+  '" aria-pressed="'+(weekday===day)+'" onclick="restockArrivalChangeOrder('+day+')">'+restockDayNames[day]+'</button>').join('');
+ const arrivalButtons=[1,2,3,4,5,6,0].map(day=>{
+  const chosen=c.arrivals.includes(day);
+  return '<button type="button" class="'+(chosen?'primary':'')+'" aria-pressed="'+chosen+
+   '" onclick="restockArrivalToggle('+day+')">'+(chosen?'✓ ':'')+restockDayNames[day]+'</button>';
+ }).join('');
+ return '<section class="restock-arrival"><button type="button" class="restock-arrival-title" '+
+  'aria-expanded="'+c.expanded+'" onclick="restockArrivalConfig.expanded=!restockArrivalConfig.expanded;guideRender()">'+
+  '<b>01｜設定到貨日</b><span>'+(c.expanded?'⌃':'⌄')+'</span></button>'+
+  (!c.expanded?'<p class="sub">'+summary+'</p>':
+   '<div class="restock-arrival-field"><span>打單日（單選）</span><div class="restock-arrival-buttons">'+orderButtons+'</div></div>'+
+   '<div class="restock-arrival-field"><span>到貨日（可複選）</span><div class="restock-arrival-buttons">'+arrivalButtons+'</div></div>')+
+  '</section>';
+}
+function restockShowArrivalConfirm(){
+ if(!restockArrivalConfig.arrivals.length){guideAlert('請先選擇至少一天到貨日');return}
+ const modal=document.getElementById('restockArrivalConfirm');
+ if(!modal)return;
+ document.getElementById('restockArrivalConfirmOrder').textContent=
+  restockArrivalConfig.orderDate+'（'+restockDayNames[restockOrderWeekday()]+'）';
+ document.getElementById('restockArrivalConfirmDates').textContent=
+  restockArrivalConfig.arrivals.map(day=>restockArrivalISO(day)+'（'+restockDayNames[day]+'）').join('、');
+ modal.showModal();
+}
+function restockFinishArrivalConfirm(){
+ document.getElementById('restockArrivalConfirm')?.close();
+ restockArrivalConfig.expanded=false;
+ restockArrivalContinue();
+}
+const restockArrivalOriginalGuideNext=guideNext;
+function restockArrivalContinue(){restockArrivalOriginalGuideNext(2)}
+guideNext=function(target){
+ if(mode==='restock'&&target===2&&guided.stage===1){
+  if(!guided.dateConfirmed||!importState.demand.some(f=>f.entries.length)||guideDemandIssues().length)
+   return restockArrivalOriginalGuideNext(target);
+  return restockShowArrivalConfirm();
+ }
+ return restockArrivalOriginalGuideNext(target);
+};
+const restockArrivalOriginalGuideRender=guideRender;
+guideRender=function(){
+ restockArrivalOriginalGuideRender();
+ if(mode!=='restock'||guided.stage!==1)return;
+ if(!restockArrivalConfig.initialized)restockArrivalReset();
+ const area=document.getElementById('guidedArea');
+ if(!area)return;
+ const heading=area.querySelector('h3');
+ if(!heading)return;
+ heading.textContent='02｜匯入門市需求';
+ heading.insertAdjacentHTML('beforebegin',restockArrivalMarkup());
+};
+const restockArrivalOriginalGuideSetDate=guideSetDate;
+guideSetDate=function(value){
+ restockArrivalOriginalGuideSetDate(value);
+ if(mode==='restock'&&/^\d{4}-\d{2}-\d{2}$/.test(value||''))
+  restockArrivalChangeDate(value);
+};
+const restockArrivalOriginalSetMode=setMode;
+setMode=function(m){
+ restockArrivalOriginalSetMode(m);
+ if(m==='restock'){
+  restockArrivalReset();
+  guideRender();
+ }
+};
+const restockArrivalOriginalClear=clearImportState;
+clearImportState=function(){restockArrivalOriginalClear();if(mode==='restock'){restockArrivalReset();guideRender()}};
+(function(){
+ const css=document.createElement('style');
+ css.textContent='.restock-arrival{border:1px solid #e1d8d1;border-radius:10px;padding:12px 14px;margin:12px 0 20px}'+
+ '.restock-arrival-title{width:100%;border:0;background:transparent;display:flex;justify-content:space-between;align-items:center;text-align:left;padding:2px 0;cursor:pointer}'+
+ '.restock-arrival-title b{font-size:15px}.restock-arrival-field{margin-top:12px;display:grid;gap:8px;font-size:13px}'+
+ '.restock-arrival-buttons{display:flex;gap:7px;flex-wrap:wrap}.restock-arrival-buttons button{font-size:13px;padding:8px 11px}'+
+ '#restockArrivalConfirm{border:1px solid #d8c9bb;border-radius:12px;padding:22px;max-width:min(410px,calc(100vw - 30px))}'+
+ '#restockArrivalConfirm::backdrop{background:#0005}';
+ document.head.appendChild(css);
+ const modal=document.createElement('dialog');
+ modal.id='restockArrivalConfirm';
+ modal.innerHTML='<h3>確認到貨日</h3><p>請確認本次補貨設定</p>'+
+  '<p><strong>打單日：</strong><span id="restockArrivalConfirmOrder"></span></p>'+
+  '<p><strong>到貨日：</strong><span id="restockArrivalConfirmDates"></span></p>'+
+  '<div class="row" style="justify-content:flex-end;gap:8px">'+
+  '<button type="button" onclick="document.getElementById(\'restockArrivalConfirm\').close()">返回修改</button>'+
+  '<button type="button" class="primary" onclick="restockFinishArrivalConfirm()">確認並繼續</button></div>';
+ document.body.appendChild(modal);
+ if(mode==='restock'){restockArrivalReset();guideRender()}
+})();
 
 </script><script>
 /* v0.8.9 new arrival workbook: grouped horizontal store headers and SKU-level editing.
