@@ -2706,17 +2706,32 @@ guideAutoChoose=async function(file){
    file.arrivalReview.push({index:tab.index,name:tab.name,date,reason:'需求讀取失敗：'+err.message});
   }
  }
- // Multiple tabs for the same store/date may be duplicates, not separate shipments.
+ // Same-store same-date worksheets are often copied tabs. If their complete
+ // parsed SKU/zone/qty payloads match exactly, keep ONE; otherwise fail closed.
  const groups=new Map();
  for(const part of file.arrivalParts){
   const key=part.store+'|'+part.date;
   if(!groups.has(key))groups.set(key,[]);
   groups.get(key).push(part);
  }
+ function fingerprint(part){
+  return part.entries.map(row=>[
+   String(row.sku||'').trim().toUpperCase(),String(row.store||'').trim(),
+   String(row.zone||'').trim(),Number(row.qty),
+   String(row.spu||'').trim(),String(row.name||'').trim(),
+   String(row.color||'').trim(),String(row.size||'').trim()
+  ].join('|')).sort().join('\n');
+ }
  for(const list of groups.values())if(list.length>1){
-  for(const part of list)file.arrivalReview.push({index:part.index,name:part.name,date:part.date,
-   reason:'同門市同日有多個候選分頁，需人工確認是否重複'});
-  file.arrivalParts=file.arrivalParts.filter(p=>!list.includes(p));
+  const first=fingerprint(list[0]);
+  if(list.every(part=>fingerprint(part)===first)){
+   // Stable choice: same payload, same date, so no additional allocation.
+   file.arrivalParts=file.arrivalParts.filter(p=>p===list[0]||!list.includes(p));
+  }else{
+   for(const part of list)file.arrivalReview.push({index:part.index,name:part.name,date:part.date,
+    reason:'同門市同日有多個不同需求分頁，請確認正確版本'});
+   file.arrivalParts=file.arrivalParts.filter(p=>!list.includes(p));
+  }
  }
  file.entries=file.arrivalParts.flatMap(p=>p.entries);
  file.selected=file.arrivalParts.length>1?'arrival':file.arrivalParts.length?String(file.arrivalParts[0].index):'';
