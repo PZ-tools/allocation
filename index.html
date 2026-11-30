@@ -1093,6 +1093,43 @@ function mergeXinyiPackingRecords(records){
   throw Error('信義品號合併後數量或唯一性驗證失敗');
  return list;
 }
+/* Date-specific OMS packing. Never invent or exceed source demand per date. */
+function restockVerifiedSplit(row,store,zoneValues){
+ const source=importState.demand.flatMap(f=>f.entries).filter(x=>x.sku===row.sku&&x.store===store&&Number(x.qty)>0);
+ if(!source.length)throw Error(store+' '+row.sku+' 缺少到貨日來源需求');
+ const byDate=new Map();
+ for(const x of source){
+  if(!x.arrivalDate||!restockDateAllowed(x.arrivalDate))
+   throw Error(store+' '+row.sku+' 到貨日期尚未核對，停止匯出');
+  if(!byDate.has(x.arrivalDate))byDate.set(x.arrivalDate,{date:x.arrivalDate,cap:0,zones:{}});
+  const item=byDate.get(x.arrivalDate);item.cap+=Number(x.qty);
+  if(x.zone)item.zones[x.zone]=(item.zones[x.zone]||0)+Number(x.qty);
+ }
+ const dates=[...byDate.values()].sort((a,b)=>a.date.localeCompare(b.date));
+ const q=Number(row.qty[stores.indexOf(store)]||0);
+ if(dates.reduce((a,x)=>a+x.cap,0)<q)throw Error(store+' '+row.sku+' 本次需求少於核准配貨');
+ const zoneLeft={...zoneValues},out=[];let left=q;
+ for(const day of dates){
+  let dayLeft=Math.min(left,day.cap);left-=dayLeft;
+  const chunks=[];
+  for(const zone of Object.keys(zoneLeft)){
+   const preferred=Math.min(dayLeft,Number(zoneLeft[zone]||0),Number(day.zones[zone]||0));
+   if(preferred>0){chunks.push({zone,qty:preferred});zoneLeft[zone]-=preferred;dayLeft-=preferred}
+  }
+  const sourceHasZones=Object.keys(day.zones).length>0;
+  for(const zone of Object.keys(zoneLeft)){
+   if(dayLeft<=0)break;
+   if(sourceHasZones)continue;
+   const n=Math.min(dayLeft,Number(zoneLeft[zone]||0));
+   if(n>0){chunks.push({zone,qty:n});zoneLeft[zone]-=n;dayLeft-=n}
+  }
+  if(dayLeft)throw Error(store+' '+row.sku+' '+day.date+' 分區需求與實際配貨不符，請先核對分區');
+  for(const chunk of chunks)out.push({date:day.date,...chunk});
+ }
+ if(left||Object.values(zoneLeft).some(n=>n!==0))throw Error(store+' '+row.sku+' 到貨日拆分合計不符');
+ return out;
+}
+
 downloadTemplateBasedFiles=async function(){
  try{
   await templateReadyPromise;
@@ -1111,10 +1148,12 @@ downloadTemplateBasedFiles=async function(){
      problems.push(store+' '+r.sku+'：分區合計 '+subtotal+'，核准配貨 '+qty);
      continue;
     }
-    for(const [zone,value] of Object.entries(info.values)){
-     const n=Number(value);if(!n)continue;
+    const parts=mode==='restock'&&!allocationTestOnly?restockVerifiedSplit(r,store,info.values):
+     Object.entries(info.values).filter(([zone,n])=>Number(n)>0).map(([zone,n])=>({zone,qty:Number(n),date:''}));
+    for(const part of parts){
+     const zone=part.zone,n=Number(part.qty);
      if(!Number.isInteger(n)||n<0)throw Error('分區件數無效 '+store+' '+r.sku);
-     const key=store+'|'+zone;
+     const key=store+'|'+(part.date||'')+'|'+zone;
      if(!fileRows.has(key))fileRows.set(key,[]);
      fileRows.get(key).push({sku:r.sku,qty:n,name:r.name||'',color:r.color||'',size:r.size||(/[A-Z]+$/.exec(r.sku||'')||[])[0]||''});
     }
@@ -1129,24 +1168,26 @@ downloadTemplateBasedFiles=async function(){
   if(!expected)throw Error('目前配貨總件數為 0，沒有打單檔案');
   const files=[];
   for(const [key,originalRecords] of fileRows.entries()){
-   const [store,zone]=key.split('|'),system=store==='信義'?'實業':'美學';
+   const [store,arrivalDate,zone]=key.split('|'),system=store==='信義'?'實業':'美學';
    const rec=store==='信義'?mergeXinyiPackingRecords(originalRecords):originalRecords;
    const blob=await outputFromOriginal(originalTemplateFiles.get(system),rec,store==='信義'?'信義':'美學');
    const count=rec.reduce((a,x)=>a+x.qty,0);
    const verified=await verifyExportedWorkbook(blob,rec.length,count,store==='信義'?'信義':'美學');
    if(verified.some((x,i)=>x!==rec[i].sku))throw Error(store+' '+zone+' SKU 核對失敗，停止下載');
-   const filename=(store==='ATT'?'PA ATT':'PA'+store)+'店_'+zone+'_'+shortDate+modeName+'.xlsx';
-   files.push({name:filename,blob,count,store,zone,skus:rec.length});
+   const batchSuffix=arrivalDate?arrivalDate.slice(5).replace('-',''):shortDate;
+   const filename=(store==='ATT'?'PA ATT':'PA'+store)+'店_'+zone+'_'+batchSuffix+modeName+'.xlsx';
+   files.push({name:filename,blob,count,store,zone,arrivalDate,skus:rec.length});
   }
   const actual=files.reduce((a,f)=>a+f.count,0);
   if(actual!==expected)throw Error('匯出合計 '+actual+' 與配貨核准 '+expected+' 不符，停止下載');
   const contents=[],used=new Set();
   for(const f of files){
-   if(used.has(f.name))throw Error('重複檔名 '+f.name);
-   used.add(f.name);
+   const filename=f.arrivalDate?(f.arrivalDate.slice(5).replace('-','')+'_'+restockDayNames[restockIsoDay(f.arrivalDate)]+'/'+f.name):f.name;
+   if(used.has(filename))throw Error('重複檔名 '+filename);
+   used.add(filename);
    const bin=new Uint8Array(await f.blob.arrayBuffer());
    if(bin.length<4||u32(bin,0)!==0x04034b50)throw Error('非有效 Excel 檔 '+f.name);
-   contents.push({name:f.name,nameBytes:enc.encode(f.name),data:bin,method:0,csize:bin.length,usize:bin.length,crc:crc(bin)});
+   contents.push({name:filename,nameBytes:enc.encode(filename),data:bin,method:0,csize:bin.length,usize:bin.length,crc:crc(bin)});
   }
   const byStore=stores.map(store=>{
    const i=stores.indexOf(store),q=rows.reduce((sum,r)=>sum+(r.qty[i]||0),0);
@@ -1156,7 +1197,7 @@ downloadTemplateBasedFiles=async function(){
   const report=['配貨小幫手GOGOGO｜各店打單檔核對','模式：'+modeName,'打單／檔期日期：'+fullDate,
    '資料列數：'+rows.length,'總配貨件數：'+actual,'Excel檔案數：'+files.length,
    allocationTestOnly?'注意：這是模擬資料，倉庫分區僅用於 ZIP 功能測試。':'注意：正式公司系統匯入仍未通過驗證。',
-   '','門市｜配貨件數｜產生檔案數',...byStore,'','檔名｜SKU 數｜件數',...files.map(f=>f.name+'｜'+f.skus+'｜'+f.count)].join('\r\n');
+   '','門市｜配貨件數｜產生檔案數',...byStore,'','到貨日期｜檔名｜SKU 數｜件數',...files.map(f=>(f.arrivalDate||'未分組')+'｜'+f.name+'｜'+f.skus+'｜'+f.count)].join('\r\n');
   const txt=enc.encode(report);
   contents.push({name:'打單檔案核對.txt',nameBytes:enc.encode('打單檔案核對.txt'),data:txt,method:0,csize:txt.length,usize:txt.length,crc:crc(txt)});
   const packed=zipRepack(contents),check=zipRead(new Uint8Array(await packed.arrayBuffer()));
