@@ -2661,7 +2661,15 @@ guideSetDate=function(value){
 const restockArrivalOriginalAutoChoose=guideAutoChoose;
 function restockBrandTabStatus(tabName,filename){
  const tab=String(tabName||'').replace(/[\s　「」]/g,''),file=String(filename||'');
+ // An explicit non-PZ parenthesized brand code is not PAZZO demand.
+ // Examples: 122(M22), 1202(MS), 1202(美學).
  if(/\((?:MS|美學)\)/i.test(tab))return 'exclude';
+ if(/\(([A-Za-z][A-Za-z0-9]{1,})\)/.test(tab)&&
+    !/\((?:PZ|PAZZO|PA)\)/i.test(tab)&&!/PAZZO/i.test(tab))return 'exclude';
+ if(/西門/.test(file)){
+  if(/PAZZO|\(PZ\)/i.test(tab)||/(?:^|[_-])PZ(?:$|[_-])/i.test(tab))return 'accept';
+  if(/^\d{3,4}$/.test(tab))return 'review';
+ }
  if(!/ATT/i.test(file))return 'accept';
  if(/PAZZO|(?:^|[^A-Z])PZ(?:[^A-Z]|$)/i.test(tab))return 'accept';
  if(/補貨/i.test(tab)&&!/\([A-Z]{2,}\)/i.test(tab))return 'accept';
@@ -2680,6 +2688,12 @@ guideAutoChoose=async function(file){
   if(!tab.dates.length)continue;
   const brand=restockBrandTabStatus(tab.name,file.name);
   if(brand==='exclude')continue;
+  // 西門：同一天存在明確 (PZ) 分頁時，裸日期分頁是另一份
+  // 未標品牌的候選，不得覆蓋 PZ、也不該阻擋已明確的 PZ。
+  if(/西門/.test(file.name)&&brand==='review'&&
+     sheets.some(other=>other.index!==tab.index&&
+      other.dates.some(d=>tab.dates.includes(d))&&
+      restockBrandTabStatus(other.name,file.name)==='accept'))continue;
   if(brand==='review'){
    file.arrivalReview.push({index:tab.index,name:tab.name,date:tab.dates.length===1?tab.dates[0]:'',
     reason:'品牌標記不完整，需確認是否為 PAZZO'});
