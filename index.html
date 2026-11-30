@@ -2660,11 +2660,12 @@ function restockBrandTabStatus(tabName,filename){
 guideAutoChoose=async function(file){
  if(mode!=='restock'||file.kind!=='demand')return restockArrivalOriginalAutoChoose(file);
  file.arrivalParts=[];file.arrivalReview=[];
+ // Only the dates explicitly selected in 01 belong to this batch. Other nearby
+ // dates are not errors, and historical sheets must never inflate the audit count.
  const sheets=file.book.tabs.map((tab,index)=>({index,name:tab.name,
-  dates:restockTabDateCandidates(tab.name).filter(restockDateInBatch)}));
- const issues=[];
+  dates:restockTabDateCandidates(tab.name).filter(restockDateAllowed)}));
  for(const tab of sheets){
-  if(!tab.dates.length)continue; // Historic tabs outside this batch are irrelevant.
+  if(!tab.dates.length)continue;
   const brand=restockBrandTabStatus(tab.name,file.name);
   if(brand==='exclude')continue;
   if(brand==='review'){
@@ -2672,10 +2673,10 @@ guideAutoChoose=async function(file){
     reason:'品牌標記不完整，需確認是否為 PAZZO'});
    continue;
   }
-  const selected=tab.dates.filter(restockDateAllowed);
+  const selected=tab.dates;
   if(selected.length!==1){
-   file.arrivalReview.push({index:tab.index,name:tab.name,date:tab.dates.length===1?tab.dates[0]:'',
-    reason:restockTabReason(tab.name)});
+   file.arrivalReview.push({index:tab.index,name:tab.name,date:'',
+    reason:'名稱可能對應多個本次到貨日，需人工確認'});
    continue;
   }
   const date=selected[0];
