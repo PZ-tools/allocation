@@ -92,7 +92,7 @@
  .result-panel{border:1px solid #e4dcd4;border-radius:12px;overflow:hidden}.result-section+.result-section{border-top:1px solid #e8e1da}.result-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 20px;min-height:58px;font-size:15px}.result-heading b{font-weight:700}.result-content{padding:0 20px 20px}.result-content[hidden],.result-section[hidden],.result-footer[hidden]{display:none!important}.result-heading summary{cursor:pointer}.result-section summary{cursor:pointer;list-style:none}.result-section summary::-webkit-details-marker{display:none}.result-cue:before{content:'展開';font-size:13px;color:#756b64}.result-cue:after{content:'⌄';display:inline-block;margin-left:8px;border:1px solid #d4c6bb;border-radius:6px;padding:2px 7px;background:#f8f4ef}.result-section[open] .result-cue:before{content:'收合'}.result-section[open] .result-cue:after{content:'⌃'}.result-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.result-metric{background:#f8f6f3;border-radius:8px;padding:14px}.result-metric strong{display:block;font-size:25px;margin-top:5px;font-variant-numeric:tabular-nums}.result-downloads{margin:0}.result-line-toggle{border:0;padding:0;background:none;display:flex;align-items:center;gap:10px;text-align:left}.result-copy{font-size:13px}.result-arrow{color:#756b64}.result-footer{justify-content:space-between;margin:18px 0 0}.result-footer button{min-width:100px}#lineAll{width:100%;font-family:ui-monospace,monospace;font-size:13px;line-height:1.7;border:1px solid #e4dcd4;border-radius:8px;padding:12px;resize:vertical;background:#faf8f6;margin-top:12px}.restock-setting-state{display:inline-block;background:#efefef;color:#6b6662;font-size:11px;font-weight:500;padding:3px 8px;border-radius:5px;margin-left:8px}.result-verified{font-size:13px;margin:12px 0 0}@media(max-width:600px){.result-heading{padding:14px 12px;flex-wrap:wrap}.result-content{padding:0 12px 14px}.result-metric{padding:10px}.result-metric strong{font-size:21px}}
 .guide-upload.restock-stock-upload{min-height:164px;padding:26px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#faf8f6;border:2px dashed #d8cbc0;font-weight:600;cursor:pointer}.restock-stock-upload:before{content:'📄';font-size:30px;line-height:1}.restock-stock-upload input{margin:0;width:min(100%,430px);padding:12px;cursor:pointer}
 .result-line-actions{display:flex;align-items:center;justify-content:flex-end;gap:14px;margin-left:auto;flex-wrap:wrap}.result-line-toggle{display:inline-flex;align-items:center;gap:7px;color:#655b53;font-size:13px;font-weight:500;white-space:nowrap}.result-line-toggle:focus-visible{outline:2px solid #82684f;outline-offset:3px}.result-template-label:before{content:'展開'}#resultTemplates[open] .result-template-label:before{content:'收合'}.restock-collapse-arrow .result-template-chevron{transform:translateY(-2px) rotate(45deg)}#resultTemplates[open] .result-template-chevron{transform:translateY(2px) rotate(225deg)}
-</style></head><body><header><div><h1>趴走．效率UPUPUP</h1><small>本機計算・操作測試版 v0.8.23</small></div><span class="badge">⚠ 測試版｜真實資料請先去識別及確認公司授權</span></header><main>
+</style></head><body><header><div><h1>趴走．效率UPUPUP</h1><small>本機計算・操作測試版 v0.8.24</small></div><span class="badge">⚠ 測試版｜真實資料請先去識別及確認公司授權</span></header><main>
 <div class="tabs"><button id="modeRestock" onclick="setMode('restock')">① 補貨</button><button id="modeNew" onclick="setMode('new')">② 新品</button><button onclick="setStep('settings')">⚙ 設定</button></div>
 <section id="home" class="card"><h2 id="modeTitle">選擇配貨作業</h2><div class="sub"><b>上傳請移除機密資訊，只留下貨號、檔期、品名、顏色、尺寸、現貨庫存與必要配貨數</b></div><div class="row"><button class="primary" onclick="sample()">使用模擬資料開始</button><button onclick="sampleAllStores()">全九店產檔驗收資料</button><button onclick="downloadTemplate()">下載 CSV 欄位範本</button></div></section>
 <section id="settings" class="card hide"><h2 id="settingsTitle">設定</h2><p class="sub">補貨與新品設定分開保存於目前瀏覽器，沒有同步至雲端。</p><div class="row" id="settingFields"></div><h3>配貨優先順序（最高到最低）</h3><div id="priority"></div><div class="row"><button class="primary" onclick="saveSettings()">儲存設定</button><button onclick="setStep('home')">返回</button></div></section>
@@ -1241,9 +1241,9 @@ function summarySheetXml(records,opts={}){
  const cols=Math.max(...records.map(x=>x.length),1);
  const cellRows=records.map((r,ri)=>{
   const cells=r.map((v,ci)=>{
-   if(v===null||v===undefined||v==='')return '';
+   if(v===null||v===undefined||(v===''&&!opts.columnStores))return '';
    const reference=summaryExcelCol(ci)+(ri+1);
-   const storeForCell=opts.storeCols!=null&&ci>=opts.storeCols&&ci<opts.storeCols+stores.length?
+   const storeForCell=opts.columnStores?opts.columnStores[ci]||'':opts.storeCols!=null&&ci>=opts.storeCols&&ci<opts.storeCols+stores.length?
     stores[ci-opts.storeCols]:opts.storeField!=null&&ri>0?String(r[opts.storeField]||''):'';
    const index=stores.indexOf(storeForCell);
    const style=opts.storeSummary&&ci>0&&typeof v==='number'&&v===0?' s="14"':
@@ -1270,7 +1270,7 @@ function summaryXlsxBlob(mainRows,detailRows,options={}){
   'xl/_rels/workbook.xml.rels':'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
   'xl/styles.xml':'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="11"/><color rgb="FF302B29"/><name val="Arial"/></font></fonts><fills count="12"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF1EDE9"/><bgColor indexed="64"/></patternFill></fill>'+colors.map(c=>'<fill><patternFill patternType="solid"><fgColor rgb="FF'+c.slice(1).toUpperCase()+'"/><bgColor indexed="64"/></patternFill></fill>').join('')+'</fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="12"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'+colors.map((c,i)=>'<xf numFmtId="0" fontId="0" fillId="'+(i+3)+'" borderId="0" xfId="0" applyFill="1"/>').join('')+'</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
   'xl/worksheets/sheet1.xml':summarySheetXml(mainRows,{headerLimit:4,storeCols:3}),
-  'xl/worksheets/sheet2.xml':summarySheetXml(detailRows,options.storeSummary?{storeCols:1,storeSummary:true}:options.confirmation?{confirmation:true,headerLimit:2,merges:options.merges||[]}:{storeField:detailRows[0]?.[0]==='門市'?0:2})
+  'xl/worksheets/sheet2.xml':summarySheetXml(detailRows,options.floorSummary?{storeSummary:true,columnStores:options.floorSummary.columnStores,merges:options.floorSummary.merges}:options.storeSummary?{storeCols:1,storeSummary:true}:options.confirmation?{confirmation:true,headerLimit:2,merges:options.merges||[]}:{storeField:detailRows[0]?.[0]==='門市'?0:2})
  };
  // All generated summary Excel cells are horizontally and vertically centered.
  let styleXml=entries['xl/styles.xml'];
@@ -3865,6 +3865,43 @@ function newStoreQuantitySummary(){
  ];
 }
 
+function restockFloorQuantitySummary(){
+ const records=[['總數'],['門市'],['樓層'],['倉庫'],['陳列']],columnStores=[''],merges=[];
+ for(const [i,store] of stores.entries()){
+  const catalog=restockZoneCatalog[store]||[],floorOf=z=>z.replace(/倉庫|陳列/g,'');
+  const warehouseFloors=[...new Set(catalog.filter(z=>z.includes('倉庫')).map(floorOf))];
+  const displayFloors=[...new Set(catalog.filter(z=>z.includes('陳列')).map(floorOf))];
+  const floors=[...new Set(catalog.map(floorOf))];
+  const split=warehouseFloors.length>1||displayFloors.length>1;
+  const groups=split?floors.map(f=>({label:f,zones:catalog.filter(z=>floorOf(z)===f)})):[{label:floors.join('／'),zones:catalog}];
+  const values=Object.fromEntries(catalog.map(z=>[z,0]));
+  let total=0,unknown=false;
+  for(const row of rows){
+   const q=Number(row.qty[i]||0);total+=q;
+   const info=zoneForSKU(row,store);
+   if(!info.verified){unknown=true;continue}
+   let subtotal=0;
+   for(const [z,n] of Object.entries(info.values)){
+    if(!catalog.includes(z)||!Number.isInteger(Number(n))||Number(n)<0)throw Error(store+' 分區無法核對：'+z);
+    values[z]+=Number(n);subtotal+=Number(n);
+   }
+   if(subtotal!==q)throw Error(store+' 分區合計與配貨數不相符');
+  }
+  if(!unknown&&Object.values(values).reduce((a,b)=>a+b,0)!==total)throw Error(store+' 樓層總數不相符');
+  const first=columnStores.length;
+  groups.forEach((g,j)=>{
+   columnStores.push(store);
+   records[0].push(j===0?total:'');
+   records[1].push(j===0?store:'');
+   records[2].push(g.label);
+   records[3].push(unknown?'待確認':g.zones.filter(z=>z.includes('倉庫')).reduce((a,z)=>a+values[z],0));
+   records[4].push(unknown?'待確認':g.zones.filter(z=>z.includes('陳列')).reduce((a,z)=>a+values[z],0));
+  });
+  if(groups.length>1)for(const row of [1,2])merges.push(summaryExcelCol(first)+row+':'+summaryExcelCol(columnStores.length-1)+row);
+ }
+ return {records,columnStores,merges};
+}
+
 const previousDownloadResult20261127=downloadResult;
 downloadResult=function(){
  if(mode==='restock'){
@@ -3881,8 +3918,8 @@ downloadResult=function(){
    const grandTotal=totals.reduce((a,b)=>a+b,0);
    if(grandTotal!==rows.reduce((a,r)=>a+r.qty.reduce((v,n)=>v+Number(n||0),0),0))
     throw Error('Excel 件數總合核對失敗');
-   const storeSummary=newStoreQuantitySummary();
-   downloadWorkbook(summaryXlsxBlob(mainRows,storeSummary,{storeSummary:true}),
+   const floorSummary=restockFloorQuantitySummary();
+   downloadWorkbook(summaryXlsxBlob(mainRows,floorSummary.records,{floorSummary}),
     'PAZZO_補貨_'+exportDateYMD()+'.xlsx');
   }catch(error){alert('補貨總覽 Excel 匯出停止：'+error.message)}
   return;
