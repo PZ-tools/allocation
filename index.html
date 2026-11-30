@@ -2552,6 +2552,8 @@ function restockAuditRows(){
    continue;
   }
   for(const review of activeReviews){
+   // Avoid duplicate warnings for an already selected worksheet.
+   if(file.arrivalParts?.some(part=>part.index===review.index))continue;
    results.push({file,part:null,review,store:impGuessedStore(file.name),date:review.date||'',status:'issue',reason:review.reason});
   }
   for(const part of file.arrivalParts){
@@ -2814,13 +2816,41 @@ guideAutoChoose=async function(file){
    !file.entries.length?'未找到符合本次到貨日的有效 PAZZO 補貨分頁':'';
 };
 const restockArrivalOriginalGuideFileMarkup=guideFileMarkup;
+function restockSheetSortDate(name){
+ const txt=String(name||'').replace(/[\s　「」]/g,'');
+ const ref=new Date(restockArrivalConfig.orderDate+'T12:00:00');
+ if(Number.isNaN(ref.getTime()))return '';
+ const year=ref.getFullYear(),options=[];
+ const push=(y,m,d)=>{
+  const dt=new Date(y,m-1,d,12);
+  if(dt.getFullYear()===y&&dt.getMonth()===m-1&&dt.getDate()===d)options.push(restockLocalISO(dt));
+ };
+ const full=txt.match(/(?<!\d)(20\d{2})[-/.]?(\d{2})[-/.]?(\d{2})(?!\d)/);
+ if(full){push(Number(full[1]),Number(full[2]),Number(full[3]));return options[0]||'';}
+ const short=txt.match(/(?<!\d)(\d{1,2})[-/.](\d{1,2})(?!\d)|(?<!\d)(\d{3,4})(?!\d)/);
+ if(!short)return '';
+ const pairs=[];
+ if(short[3]){
+  const d=short[3];
+  if(d.length===4)pairs.push([Number(d.slice(0,2)),Number(d.slice(2))]);
+  else {pairs.push([Number(d.slice(0,1)),Number(d.slice(1))]);pairs.push([Number(d.slice(0,2)),Number(d.slice(2))]);}
+ }else pairs.push([Number(short[1]),Number(short[2])]);
+ for(const [m,d] of pairs)for(const y of [year-1,year,year+1])push(y,m,d);
+ const recent=options.map(iso=>({iso,distance:Math.abs((new Date(iso+'T12:00:00')-ref)/86400000)}))
+  .sort((a,b)=>a.distance-b.distance||b.iso.localeCompare(a.iso));
+ return recent[0]?.iso||'';
+}
+function restockSortedSheetOptions(file){
+ return (file.sheets||[]).map((sheet,index)=>({sheet,index,date:restockSheetSortDate(sheet.name)}))
+  .sort((a,b)=>(b.date?1:0)-(a.date?1:0)||b.date.localeCompare(a.date)||a.index-b.index);
+}
 guideFileMarkup=function(kind){
  if(mode!=='restock'||kind!=='demand')return restockArrivalOriginalGuideFileMarkup(kind);
  return importState.demand.map((f,i)=>{
   const select=f.sheets?.length>1?'<select aria-label="工作表" onchange="selectImportedSheet(\'demand\','+i+',this.value)">'+
     '<option value="">選擇本次工作表</option>'+
     (f.arrivalParts?.length>1?'<option value="arrival" selected>本次到貨日（'+f.arrivalParts.length+' 個分頁）</option>':'')+
-    f.sheets.map((sh,j)=>'<option value="'+j+'" '+(f.selected===String(j)?'selected':'')+'>'+esc(sh.name)+'</option>').join('')+
+    restockSortedSheetOptions(f).map(({sheet,index})=>'<option value="'+index+'" '+(f.selected===String(index)?'selected':'')+'>'+esc(sheet.name)+'</option>').join('')+
     '</select>':f.sheets?.length===1?'<span class="sub">'+esc(f.sheets[0].name)+'</span>':'';
   return '<div class="guide-file"><span>'+esc(f.name)+'</span>'+select+
    '<span class="sub">'+(f.autoSelected?'自動選取 · ':'')+f.entries.length+' 筆</span>'+
