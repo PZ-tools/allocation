@@ -1912,13 +1912,23 @@ function guideNewStore(value){
  return stores.find(y=>x===y.toUpperCase())||'';
 }
 function guideNewDemandTable(data,source){
- // Use only the 【2】 operational-confirmation block. Never include 【1】 or 【3】.
+ // The workbook has TWO operational-confirmation quantity blocks.
+ // Use the later 【2】 block (normally AB:AJ, around column AD), identified by
+ // the nearby "確認完成" label. Checkbox state is deliberately NEVER checked.
+ // The earlier R:Z brand-supply block is not the dispatch quantity source.
  const markers=[];
  for(let r=0;r<Math.min(data.length,80);r++)for(let c=0;c<(data[r]||[]).length;c++){
   const normalized=String(data[r]?.[c]??'').replace(/[\s　]/g,'');
-  if(/(?:【2】|\[2\]|^2[.、])實體門市.*叫貨.*營運確認數/.test(normalized))markers.push({r,c});
+  if(!/營運確認數/.test(normalized))continue;
+  const stageTwo=/(?:【2】|\[2\]|^2[.、])實體門市.*叫貨.*營運確認數/.test(normalized);
+  const completionNearby=Array.from({length:Math.min(3,data.length-r)},(_,offset)=>data[r+offset]||[])
+   .some((row)=>row.slice(c,Math.min(row.length,c+15)).some(value=>
+    String(value??'').replace(/[\s　]/g,'').includes('確認完成')));
+  if(stageTwo&&c>=25&&completionNearby)markers.push({r,c});
  }
- if(markers.length!==1)throw Error(source+(markers.length?'：【2】營運確認數區塊重複，停止辨識':'：缺少「【2】實體門市 叫貨 營運確認數」，停止辨識'));
+ if(markers.length!==1)throw Error(source+(markers.length
+  ?'：有多組符合「【2】營運確認數＋確認完成」的區塊，停止辨識'
+  :'：找不到 AD 欄附近、帶有「確認完成」標記的【2】營運確認數區塊，停止辨識'));
  const marker=markers[0],top=data[marker.r]||[];
  let endCol=top.length;
  for(let c=marker.c+1;c<top.length;c++){
