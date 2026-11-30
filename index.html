@@ -92,7 +92,7 @@
  .result-panel{border:1px solid #e4dcd4;border-radius:12px;overflow:hidden}.result-section+.result-section{border-top:1px solid #e8e1da}.result-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 20px;min-height:58px;font-size:15px}.result-heading b{font-weight:700}.result-content{padding:0 20px 20px}.result-content[hidden],.result-section[hidden],.result-footer[hidden]{display:none!important}.result-heading summary{cursor:pointer}.result-section summary{cursor:pointer;list-style:none}.result-section summary::-webkit-details-marker{display:none}.result-cue:before{content:'展開';font-size:13px;color:#756b64}.result-cue:after{content:'⌄';display:inline-block;margin-left:8px;border:1px solid #d4c6bb;border-radius:6px;padding:2px 7px;background:#f8f4ef}.result-section[open] .result-cue:before{content:'收合'}.result-section[open] .result-cue:after{content:'⌃'}.result-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.result-metric{background:#f8f6f3;border-radius:8px;padding:14px}.result-metric strong{display:block;font-size:25px;margin-top:5px;font-variant-numeric:tabular-nums}.result-downloads{margin:0}.result-line-toggle{border:0;padding:0;background:none;display:flex;align-items:center;gap:10px;text-align:left}.result-copy{font-size:13px}.result-arrow{color:#756b64}.result-footer{justify-content:space-between;margin:18px 0 0}.result-footer button{min-width:100px}#lineAll{width:100%;font-family:ui-monospace,monospace;font-size:13px;line-height:1.7;border:1px solid #e4dcd4;border-radius:8px;padding:12px;resize:vertical;background:#faf8f6;margin-top:12px}.restock-setting-state{display:inline-block;background:#efefef;color:#6b6662;font-size:11px;font-weight:500;padding:3px 8px;border-radius:5px;margin-left:8px}.result-verified{font-size:13px;margin:12px 0 0}@media(max-width:600px){.result-heading{padding:14px 12px;flex-wrap:wrap}.result-content{padding:0 12px 14px}.result-metric{padding:10px}.result-metric strong{font-size:21px}}
 .guide-upload.restock-stock-upload{min-height:164px;padding:26px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#faf8f6;border:2px dashed #d8cbc0;font-weight:600;cursor:pointer}.restock-stock-upload:before{content:'📄';font-size:30px;line-height:1}.restock-stock-upload input{margin:0;width:min(100%,430px);padding:12px;cursor:pointer}
 .result-line-actions{display:flex;align-items:center;justify-content:flex-end;gap:14px;margin-left:auto;flex-wrap:wrap}.result-line-toggle{display:inline-flex;align-items:center;gap:7px;color:#655b53;font-size:13px;font-weight:500;white-space:nowrap}.result-line-toggle:focus-visible{outline:2px solid #82684f;outline-offset:3px}.result-template-label:before{content:'展開'}#resultTemplates[open] .result-template-label:before{content:'收合'}.restock-collapse-arrow .result-template-chevron{transform:translateY(-2px) rotate(45deg)}#resultTemplates[open] .result-template-chevron{transform:translateY(2px) rotate(225deg)}
-</style></head><body><header><div><h1>趴走．效率UPUPUP</h1><small>本機計算・操作測試版 v0.8.28</small></div><span class="badge">⚠ 測試版｜真實資料請先去識別及確認公司授權</span></header><main>
+</style></head><body><header><div><h1>趴走．效率UPUPUP</h1><small>本機計算・操作測試版 v0.8.29</small></div><span class="badge">⚠ 測試版｜真實資料請先去識別及確認公司授權</span></header><main>
 <div class="tabs"><button id="modeRestock" onclick="setMode('restock')">① 補貨</button><button id="modeNew" onclick="setMode('new')">② 新品</button><button onclick="setStep('settings')">⚙ 設定</button></div>
 <section id="home" class="card"><h2 id="modeTitle">選擇配貨作業</h2><div class="sub"><b>上傳請移除機密資訊，只留下貨號、檔期、品名、顏色、尺寸、現貨庫存與必要配貨數</b></div><div class="row"><button class="primary" onclick="sample()">使用模擬資料開始</button><button onclick="sampleAllStores()">全九店產檔驗收資料</button><button onclick="downloadTemplate()">下載 CSV 欄位範本</button></div></section>
 <section id="settings" class="card hide"><h2 id="settingsTitle">設定</h2><p class="sub">補貨與新品設定分開保存於目前瀏覽器，沒有同步至雲端。</p><div class="row" id="settingFields"></div><h3>配貨優先順序（最高到最低）</h3><div id="priority"></div><div class="row"><button class="primary" onclick="saveSettings()">儲存設定</button><button onclick="setStep('home')">返回</button></div></section>
@@ -104,7 +104,7 @@
 <div class="result-section"><div class="result-heading"><b>03｜LINE 到貨資訊</b><div class="result-line-actions"><button class="result-copy" onclick="copyAllLine()">複製全部門市 LINE 資訊</button><button type="button" class="result-line-toggle restock-collapse-cue" aria-expanded="false" aria-controls="resultLineBody" onclick="toggleResultLine()"><span id="resultLineLabel">展開</span><span class="restock-collapse-arrow"><i id="resultLineArrow" class="is-down"></i></span></button></div></div>
 <div id="resultLineBody" class="result-content" hidden><div class="row"><span>打單日期　<b id="resultOrderDate"></b></span></div><div id="resultArrivalDates" class="sub"></div>
 <div id="lineDayWrap" hidden style="display:none!important"><select id="lineBatch"><option value="wed">週三</option><option value="thu">週四</option><option value="fri">週五</option><option value="sun">週日</option></select><input id="lineDate" type="date"></div>
-<textarea id="lineAll" rows="12" readonly aria-label="LINE 到貨資訊"></textarea><div id="lineWarning" class="sub" style="display:none"></div></div></div>
+<div id="restockLineEditTools" class="row" hidden style="justify-content:flex-end;margin:12px 0 0"><span id="restockLineEditStatus" class="sub" style="margin-right:auto"></span><button type="button" id="restockLineRestore" onclick="restockRestoreLine()">恢復公版</button><button type="button" id="restockLineCancel" onclick="restockCancelLineEdit()" hidden>取消</button><button type="button" id="restockLineEdit" onclick="restockToggleLineEdit()">編輯內容</button></div><textarea id="lineAll" rows="12" readonly aria-label="LINE 到貨資訊"></textarea><div id="lineWarning" class="sub" style="display:none"></div></div></div>
 <div id="restockBatchResult" class="result-section" hidden></div></div>
 <div id="resultFooter" class="row result-footer" hidden><button onclick="restockReturnHome()">返回</button><button class="primary" onclick="restockStartAdditional()" id="resultAdditional">＋ 追加補貨打單</button></div></section>
 <dialog id="contextHelpDialog" class="help-dialog" aria-labelledby="contextHelpTitle" aria-describedby="contextHelpText"><h3 id="contextHelpTitle"></h3><div id="contextHelpText"></div><button type="button" onclick="document.getElementById('contextHelpDialog').close()">關閉</button></dialog>
@@ -365,7 +365,7 @@ function renderLineNotices(){
  document.getElementById('lineWarning').textContent=warnings.length?'⚠ '+warnings.join('；')+'。請直接在文字框填入核對後的區域件數，再複製。':'✅ 九店資料已產生；請核對 LINE 到貨日與時間。';
 }
 function copyAllLine(){
- if(mode==='restock')renderLineNotices();
+ if(mode==='restock'){if(restockLineEditing&&!restockSaveLineEdit())return;renderLineNotices();}
  const el=document.getElementById('lineAll');if(!el)return;
  const txt=el.value;
  if(!txt.trim()||(mode==='restock'&&txt.includes('日期待確認'))){alert('LINE 到貨資訊尚未完成核對，無法複製');return;}
@@ -3939,6 +3939,8 @@ function restockSaveHistory(history){
 }
 function restockRememberExport(){
  try{
+  if(restockLineEditing&&!restockSaveLineEdit())throw Error('請先儲存 LINE 編輯');
+  renderLineNotices();
   const history=restockLoadHistory(),existing=history.find(x=>x.number===restockBatchNumber);
   if(existing?.confirmed===true||(existing&&existing.confirmed===undefined))return;
   const item={number:restockBatchNumber,line:restockCurrentLine||'',count:rows.reduce((n,r)=>n+r.qty.reduce((a,b)=>a+b,0),0),confirmed:false,exported:true};
@@ -3946,6 +3948,7 @@ function restockRememberExport(){
  }catch(e){alert('Excel 已下載，但批次紀錄未能保存：'+e.message)}
 }
 function restockCompleteBatch(){
+ if(restockLineEditing&&!restockSaveLineEdit())return;
  if(mode!=='restock'||allocationTestOnly||!rows.length||restockExportSignature!==restockSignature()){alert('⚠️ 請先下載本批打單 Excel，並完成 OMS 打單。');return}
  if(!confirm('確認本批已完成 OMS 打單？'))return;
  const line=document.getElementById('lineAll').value;if(!line.trim()){alert('請先完成 LINE 到貨資訊');return}
@@ -3955,6 +3958,7 @@ function restockCompleteBatch(){
  restockCurrentCompleted=true;restockResultButtons();renderLineNotices();
 }
 function restockStartAdditional(){
+ if(restockLineEditing&&!restockSaveLineEdit())return;
  let history=restockLoadHistory();
  const existing=history.find(x=>x.number===restockBatchNumber);
  const currentExported=rows.length&&restockExportSignature===restockSignature();
@@ -3963,12 +3967,12 @@ function restockStartAdditional(){
   if(currentExported&&!existing){restockRememberExport();history=restockLoadHistory()}
   const hasCurrent=history.some(x=>x.number===restockBatchNumber);
   if(!hasCurrent&&(!history.length||rows.length||restockBatchNumber>1)){
-   const item={number:restockBatchNumber,line:'',count:null,confirmed:false,exported:false};
+   const item={number:restockBatchNumber,line:restockLineCustomMatches()?restockCurrentLine:'',count:null,confirmed:false,exported:false};
    history=restockSaveHistory([...history,item].sort((a,b)=>a.number-b.number));
   }
  }catch(e){alert('批次保存失敗：'+e.message);return}
  const date=restockArrivalConfig.orderDate;
- clearImportState();rows=[];restockResetSpecial();restockBatchHistory=history;restockBatchNumber=Math.max(1,...history.map(x=>Number(x.number)||0))+1;restockCurrentCompleted=false;restockExportSignature='';restockCurrentLine='';
+ clearImportState();rows=[];restockResetSpecial();restockBatchHistory=history;restockBatchNumber=Math.max(1,...history.map(x=>Number(x.number)||0))+1;restockCurrentCompleted=false;restockExportSignature='';restockCurrentLine='';restockResetLineEdit();
  if(restockArrivalConfig.orderDate!==date){restockArrivalConfig.orderDate=date;guided.date=date;restockApplyActiveDay()}
  setStep('home');guideRender();
 }
@@ -3998,7 +4002,7 @@ guideNext=function(target){
 function restockSpecialConfirmProceed(){document.getElementById('restockSpecialConfirm').close();batchBaseNext(2)}
 function restockSpecialConfirmBack(){document.getElementById('restockSpecialConfirm').close();restockSpecialExpanded=true;guideRender();document.getElementById('restockSpecialSection')?.scrollIntoView({block:'center'})}
 const batchBaseMode=setMode;
-setMode=function(m){restockResetSpecial();restockBatchNumber=1;restockBatchHistory=[];restockCurrentCompleted=false;restockExportSignature='';batchBaseMode(m)};
+setMode=function(m){restockResetLineEdit();restockResetSpecial();restockBatchNumber=1;restockBatchHistory=[];restockCurrentCompleted=false;restockExportSignature='';batchBaseMode(m)};
 const batchBaseApprove=approve;
 approve=function(){batchBaseApprove();if(step==='result')restockResultButtons()};
 (function(){const dlg=document.createElement('dialog');dlg.id='restockSpecialConfirm';dlg.className='help-dialog';dlg.innerHTML='<h3>特定商品庫存確認</h3><p><b>已經確定好特定商品庫存設定了ㄇ？</b></p><div class="row"><button onclick="restockSpecialConfirmBack()">返回設定</button><button class="primary" onclick="restockSpecialConfirmProceed()">確認，繼續</button></div>';document.body.appendChild(dlg);if(mode==='restock')guideRender()})();
@@ -4018,6 +4022,48 @@ function updateResultMetrics(){
 }
 const resultBreakdownBase=renderBreakdown;
 renderBreakdown=function(){resultBreakdownBase();if(step==='result')updateResultMetrics()};
+var restockLineEditing=false,restockLineCustom=null,restockLineDefault='';
+function restockResetLineEdit(){restockLineEditing=false;restockLineCustom=null;restockLineDefault=''}
+function restockLineCustomMatches(){return restockLineCustom&&restockLineCustom.signature===restockSignature()&&restockLineCustom.original===restockLineDefault}
+function restockLineEditUI(){
+ const tools=document.getElementById('restockLineEditTools'),host=document.getElementById('lineAll');
+ const active=mode==='restock'&&!allocationTestOnly&&!!restockLineDefault;
+ if(!active)restockLineEditing=false;
+ tools.hidden=!active;tools.style.display=active?'flex':'none';host.readOnly=!restockLineEditing;
+ document.getElementById('restockLineEdit').textContent=restockLineEditing?'儲存編輯':'編輯內容';
+ document.getElementById('restockLineCancel').hidden=!restockLineEditing;
+ document.getElementById('restockLineCancel').style.display=restockLineEditing?'':'none';
+ document.getElementById('restockLineRestore').disabled=!restockLineCustomMatches()&&!restockLineEditing;
+ document.getElementById('restockLineEditStatus').textContent=restockLineEditing?'編輯本批文字｜先前批次不變':restockLineCustomMatches()?'本批已自訂｜複製全部含先前批次':'系統公版｜可編輯本批';
+}
+function restockToggleLineEdit(){
+ if(restockLineEditing){restockSaveLineEdit();return}
+ if(!restockLineDefault)return;
+ restockLineEditing=true;
+ const host=document.getElementById('lineAll');host.value=restockCurrentLine;restockLineEditUI();host.focus();
+}
+function restockPersistLineText(text){
+ const history=restockLoadHistory(),existing=history.find(x=>x.number===restockBatchNumber);
+ if(existing&&existing.exported!==false){
+  restockSaveHistory(history.map(x=>x.number===restockBatchNumber?{...x,line:text}:x));
+ }
+}
+function restockSaveLineEdit(){
+ if(!restockLineEditing)return true;
+ const text=document.getElementById('lineAll').value;
+ if(!text.trim()){alert('LINE 內容不能空白');return false}
+ try{restockPersistLineText(text)}catch(e){alert('自訂文字保存失敗：'+e.message);return false}
+ restockLineCustom=text===restockLineDefault?null:{signature:restockSignature(),original:restockLineDefault,text};
+ restockLineEditing=false;renderLineNotices();return true;
+}
+function restockCancelLineEdit(){restockLineEditing=false;renderLineNotices()}
+function restockRestoreLine(){
+ if(!restockLineDefault)return;
+ if(!confirm('恢復本批系統公版？先前批次不受影響。'))return;
+ try{restockPersistLineText(restockLineDefault)}catch(e){alert('恢復公版失敗：'+e.message);return}
+ restockLineCustom=null;restockLineEditing=false;renderLineNotices();
+}
+
 function renderAuditedRestockLine(){
  const host=document.getElementById('lineAll'),warn=document.getElementById('lineWarning');
  if(!host)return;
@@ -4071,21 +4117,25 @@ const resultLineBase=renderLineNotices;
 renderLineNotices=function(){
  if(step!=='result')return;
  if(mode==='restock'){
+  if(restockLineEditing){restockLineEditUI();return}
   const host=document.getElementById('lineAll'),warn=document.getElementById('lineWarning');
-  restockCurrentLine='';
+  restockCurrentLine='';restockLineDefault='';
   if(allocationTestOnly){host.value='';if(warn){warn.textContent='測試資料沒有已核對的到貨日';warn.style.display='block'}}
   else if(renderAuditedRestockLine()){
-   restockCurrentLine=host.value;
-   if(restockBatchNumber>1)host.value=restockCombineLine(restockCurrentLine,restockBatchHistory.filter(x=>x.number<restockBatchNumber));
+   restockLineDefault=host.value;
+   if(restockLineCustom&&!restockLineCustomMatches())restockLineCustom=null;
+   restockCurrentLine=restockLineCustomMatches()?restockLineCustom.text:restockLineDefault;
+   host.value=restockBatchNumber>1?restockCombineLine(restockCurrentLine,restockBatchHistory.filter(x=>x.number<restockBatchNumber)):restockCurrentLine;
   }
  }else resultLineBase();
+ restockLineEditUI();
  const copy=document.querySelector('.result-copy');if(copy)copy.disabled=!document.getElementById('lineAll').value.trim();
  const order=mode==='restock'?(restockArrivalConfig.orderDate||guided.date):currentPeriodISO();
  const d=new Date(order+'T12:00:00');
  document.getElementById('resultOrderDate').textContent=order.replace(/-/g,'/')+'（'+weekdayZh[d.getDay()]+'）';
  document.getElementById('lineDayWrap').hidden=true;document.getElementById('lineDayWrap').style.setProperty('display','none','important');
  const host=document.getElementById('lineAll');
- host.value=host.value.replace(/[\t ]*（時間待確認）/g,'');
+ if(mode!=='restock')host.value=host.value.replace(/[\t ]*（時間待確認）/g,'');
  const dates=[...new Set(host.value.split('\n').filter(x=>/^\d{1,2}\/\d{1,2}\([日一二三四五六]\)/.test(x)).map(x=>x.match(/^\d{1,2}\/\d{1,2}\([日一二三四五六]\)/)[0]))];
  const configured=mode==='restock'?[...new Set([...restockArrivalConfig.arrivals.map(restockArrivalISO),...Object.values(restockArrivalConfig.overrides)])].sort().map(x=>Number(x.slice(5,7))+'/'+Number(x.slice(8))+'('+weekdayZh[restockIsoDay(x)]+')'):dates;
  document.getElementById('resultArrivalDates').textContent=configured.length?'本次到貨日｜'+configured.join('、'):'';
@@ -4099,7 +4149,7 @@ restockResultButtons=function(){
  document.getElementById('resultAdditional').disabled=false;
  document.getElementById('resultPreview').disabled=restockCurrentCompleted;
 };
-function restockReturnHome(){setStep('home');guideRender()}
+function restockReturnHome(){if(restockLineEditing&&!restockSaveLineEdit())return;setStep('home');guideRender()}
 const resultApproveBase=approve;
 approve=function(){resultApproveBase();if(step==='result'){updateResultMetrics();document.getElementById('resultTemplates').open=false;document.getElementById('resultLineBody').hidden=true;document.querySelector('.result-line-toggle').setAttribute('aria-expanded','false');document.getElementById('resultLineLabel').textContent='展開';document.getElementById('resultLineArrow').className='is-down';restockResultButtons();renderLineNotices()}};
 </script></body></html>
