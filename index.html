@@ -1093,6 +1093,10 @@ function mergeXinyiPackingRecords(records){
   throw Error('信義品號合併後數量或唯一性驗證失敗');
  return list;
 }
+/* Only Xinyi replenishment: isolate items whose product name contains 紙袋. */
+function xinyiRestockPaperBag(store,name){
+ return mode==='restock'&&store==='信義'&&String(name||'').includes('紙袋');
+}
 /* Date-specific OMS packing. Never invent or exceed source demand per date. */
 function restockVerifiedSplit(row,store,zoneValues){
  const source=importState.demand.flatMap(f=>f.entries).filter(x=>x.sku===row.sku&&x.store===store&&Number(x.qty)>0);
@@ -1153,7 +1157,7 @@ downloadTemplateBasedFiles=async function(){
     for(const part of parts){
      const zone=part.zone,n=Number(part.qty);
      if(!Number.isInteger(n)||n<0)throw Error('分區件數無效 '+store+' '+r.sku);
-     const key=store+'|'+(part.date||'')+'|'+zone;
+     const key=store+'|'+(part.date||'')+'|'+zone+'|'+(xinyiRestockPaperBag(store,r.name)?'紙袋':'補貨');
      if(!fileRows.has(key))fileRows.set(key,[]);
      fileRows.get(key).push({sku:r.sku,qty:n,name:r.name||'',color:r.color||'',size:r.size||(/[A-Z]+$/.exec(r.sku||'')||[])[0]||''});
     }
@@ -1168,15 +1172,16 @@ downloadTemplateBasedFiles=async function(){
   if(!expected)throw Error('目前配貨總件數為 0，沒有打單檔案');
   const files=[];
   for(const [key,originalRecords] of fileRows.entries()){
-   const [store,arrivalDate,zone]=key.split('|'),system=store==='信義'?'實業':'美學';
+   const [store,arrivalDate,zone,category]=key.split('|'),system=store==='信義'?'實業':'美學';
    const rec=store==='信義'?mergeXinyiPackingRecords(originalRecords):originalRecords;
    const blob=await outputFromOriginal(originalTemplateFiles.get(system),rec,store==='信義'?'信義':'美學');
    const count=rec.reduce((a,x)=>a+x.qty,0);
    const verified=await verifyExportedWorkbook(blob,rec.length,count,store==='信義'?'信義':'美學');
    if(verified.some((x,i)=>x!==rec[i].sku))throw Error(store+' '+zone+' SKU 核對失敗，停止下載');
    const batchSuffix=arrivalDate?arrivalDate.slice(5).replace('-',''):shortDate;
-   const filename=(store==='ATT'?'PA ATT':'PA'+store)+'店_'+zone+'_'+batchSuffix+modeName+'.xlsx';
-   files.push({name:filename,blob,count,store,zone,arrivalDate,skus:rec.length});
+   const kind=mode==='restock'&&store==='信義'&&category==='紙袋'?'紙袋':modeName;
+   const filename=(store==='ATT'?'PA ATT':'PA'+store)+'店_'+zone+'_'+batchSuffix+kind+'.xlsx';
+   files.push({name:filename,blob,count,store,zone,arrivalDate,kind,skus:rec.length});
   }
   const actual=files.reduce((a,f)=>a+f.count,0);
   if(actual!==expected)throw Error('匯出合計 '+actual+' 與配貨核准 '+expected+' 不符，停止下載');
@@ -2695,7 +2700,7 @@ renderLineNotices=function(){
    const zone=zoneForSKU(row,store),total=Object.values(zone.values).reduce((a,b)=>a+Number(b||0),0);
    if(!zone.verified||total!==qty)throw Error(store+' '+row.sku+' 分區尚未確認');
    for(const part of restockVerifiedSplit(row,store,zone.values)){
-    const key=part.date+'|'+store+'|'+part.zone;
+    const key=part.date+'|'+store+'|'+part.zone+'|'+(xinyiRestockPaperBag(store,row.name)?'紙袋':'補貨');
     summary.set(key,(summary.get(key)||0)+part.qty);
    }
   }
@@ -2710,8 +2715,8 @@ renderLineNotices=function(){
     const lines=[...summary].filter(([k,v])=>k.startsWith(date+'|'+store+'|')&&v>0);
     if(!lines.length)continue;
     for(const [key,count] of lines){
-     const zone=key.split('|')[2];
-     output.push('PA'+(store==='ATT'?' ATT':store)+'店_'+zone+'_'+mmdd+'補貨(共'+count+'件)');
+     const [, ,zone,category]=key.split('|');
+     output.push('PA'+(store==='ATT'?' ATT':store)+'店_'+zone+'_'+mmdd+(store==='信義'&&category==='紙袋'?'紙袋':'補貨')+'(共'+count+'件)');
     }
     const timetext=dayKey?String(lineDefs[store]?.[dayKey]?.time||'').replace(/^\([^)]+\)\s*/,'').trim():'';
     output.push(md+'('+restockDayNames[day].slice(1,2)+')'+(timetext?' '+timetext:' （時間待確認）'));
