@@ -1648,7 +1648,7 @@ function impTotals(){
  }
  const demands=new Map(),stocks=new Map();
  for(const r of demand){
-  const key=[r.sku,r.store,r.zone].join('|');
+  const key=[r.sku,r.store,r.zone,mode==='restock'?r.arrivalDate||'':''].join('|');
   if(demandKeys.has(key)){warnings.push('需求重複：'+r.sku+'／'+r.store+(r.zone?'／'+r.zone:''));continue}
   demandKeys.add(key);skuSet.add(r.sku);
   if(!demands.has(r.sku))demands.set(r.sku,[]);
@@ -2059,9 +2059,9 @@ function guideDemandIssues(){
  for(const f of files){
   if(f.issue)warnings.push(f.name+'：'+f.issue);
   else if(f.selected==='')warnings.push(f.name+' 尚未選擇工作表');
-  else if(f.book&&(!guideSameDate(f.sheets?.[Number(f.selected)]?.name)||(mode==='restock'&&!guideBrandMatch(f.sheets?.[Number(f.selected)]?.name,f.name))))warnings.push(f.name+'：工作表不符合本次日期'+(mode==='restock'?'／PAZZO 品牌':''));
+  else if(f.book&&(mode==='restock'?(!f.arrivalParts?.length||f.arrivalParts.some(p=>!guideBrandMatch(p.name,f.name))):!guideSameDate(f.sheets?.[Number(f.selected)]?.name)))warnings.push(f.name+'：工作表不符合本次日期／品牌');
  }
- for(const r of selected){const k=[r.sku,r.store,r.zone].join('|');if(keys.has(k))warnings.push('重複需求：'+r.sku+'／'+r.store+(r.zone?'／'+r.zone:''));keys.add(k)}
+ for(const r of selected){const k=[r.sku,r.store,r.zone,mode==='restock'?r.arrivalDate||'':''].join('|');if(keys.has(k))warnings.push('重複需求：'+r.sku+'／'+r.store+(r.zone?'／'+r.zone:''));keys.add(k)}
  return warnings;
 }
 function guideNext(target){
@@ -2276,14 +2276,20 @@ function guideMount(){
 }
 guideMount();
 
-/* Restock arrival weekday selection. Added before the unchanged demand import step. */
+/* Restock arrival settings and collapsible audit, scoped to restock guided step 1. */
 const restockDayNames=['週日','週一','週二','週三','週四','週五','週六'];
-const restockArrivalConfig={expanded:true,orderDate:'',arrivals:[],initialized:false};
+const restockAllowedWeekdays={
+ 信義:[3,5,0],西門:[4,5,0],ATT:[3,5,0],文心:[4,5,0],
+ 南西:[4,5,0],光復:[3,5,0],民族:[4,5,0],板橋:[3,5,0],大隆:[4,5,0]
+};
+const restockArrivalConfig={expanded:true,auditExpanded:false,orderDate:'',arrivals:[],
+ initialized:false,saved:false,overrides:{},dateChangeInternal:false};
 function restockLocalISO(date){
  return [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
 }
-function restockOrderWeekday(){return new Date((restockArrivalConfig.orderDate||guided.date)+'T12:00:00').getDay()}
-function restockDefaultArrival(day){return day===1?[3,4]:day===3?[5,0]:[]}
+function restockIsoDay(date){return new Date(date+'T12:00:00').getDay()}
+function restockOrderWeekday(){return restockIsoDay(restockArrivalConfig.orderDate||guided.date)}
+function restockDefaultArrival(day){return day===1?[3,4]:day===3?[5]:[]}
 function restockArrivalISO(weekday){
  const start=new Date((restockArrivalConfig.orderDate||guided.date)+'T12:00:00');
  const delta=(weekday-start.getDay()+7)%7||7;
@@ -2291,67 +2297,173 @@ function restockArrivalISO(weekday){
  return restockLocalISO(start);
 }
 function restockArrivalReset(){
- const now=new Date(),day=now.getDay();
- const next=day>=1&&day<=5?0:day===0?1:2;
- now.setDate(now.getDate()+next);
- restockArrivalConfig.orderDate=restockLocalISO(now);
- restockArrivalConfig.arrivals=restockDefaultArrival(now.getDay());
- restockArrivalConfig.expanded=true;
- restockArrivalConfig.initialized=true;
- if(mode==='restock'&&guided.date!==restockArrivalConfig.orderDate){
-  guided.date=restockArrivalConfig.orderDate;guided.dateConfirmed=false;
+ const config=restockArrivalConfig;
+ let saved=null;
+ try{saved=JSON.parse(localStorage.getItem('pazzo-restock-arrival-v2')||'null')}catch(e){}
+ const today=new Date(),day=today.getDay();
+ const plus=day>=1&&day<=5?0:day===0?1:2;
+ today.setDate(today.getDate()+plus);
+ config.orderDate=restockLocalISO(today);
+ config.arrivals=restockDefaultArrival(today.getDay());
+ config.saved=false;config.overrides={};
+ if(saved&&/^\d{4}-\d{2}-\d{2}$/.test(saved.orderDate||'')&&
+    [1,2,3,4,5].includes(restockIsoDay(saved.orderDate))&&
+    Array.isArray(saved.arrivals)&&saved.arrivals.every(n=>Number.isInteger(n)&&n>=0&&n<=6)){
+  config.orderDate=saved.orderDate;config.arrivals=[...new Set(saved.arrivals)];config.saved=true;
  }
+ config.expanded=true;config.auditExpanded=false;config.initialized=true;
+ guided.date=config.orderDate;guided.dateConfirmed=false;
+}
+function restockArrivalDirty(){
+ const config=restockArrivalConfig;config.saved=false;config.overrides={};
+ for(const file of importState.demand){file.arrivalParts=[];file.selected='';file.entries=[];file.issue='請重新核對本次到貨日';}
+ guided.dateConfirmed=false;
 }
 function restockArrivalChangeOrder(weekday){
- if(mode!=='restock'||guided.stage!==1)return;
- const day=Number(weekday);
- if(!Number.isInteger(day)||day<1||day>5)return;
+ const day=Number(weekday);if(mode!=='restock'||day<1||day>5)return;
  const now=new Date(),target=new Date(now.getFullYear(),now.getMonth(),now.getDate(),12);
- const diff=day-(target.getDay()||7);
- target.setDate(target.getDate()+diff);
+ target.setDate(target.getDate()+day-(target.getDay()||7));
  const iso=restockLocalISO(target);
- restockArrivalConfig.orderDate=iso;
- restockArrivalConfig.arrivals=restockDefaultArrival(day);
- if(guided.date!==iso)guideSetDate(iso);
- else guideRender();
+ restockArrivalConfig.orderDate=iso;restockArrivalConfig.arrivals=restockDefaultArrival(day);
+ restockArrivalDirty();guided.date=iso;guided.error='';guideRender();
 }
 function restockArrivalChangeDate(value){
- if(mode!=='restock')return;
- const date=new Date(value+'T12:00:00');
- if(!Number.isFinite(date.getTime()))return;
+ const day=restockIsoDay(value);
+ if(!Number.isFinite(day)||day<1||day>5){guideAlert('打單日請選擇週一至週五');guideRender();return}
  restockArrivalConfig.orderDate=value;
- restockArrivalConfig.arrivals=restockDefaultArrival(date.getDay());
- guideRender();
+ restockArrivalConfig.arrivals=restockDefaultArrival(day);
+ restockArrivalDirty();guided.date=value;guided.error='';guideRender();
 }
 function restockArrivalToggle(day){
  const num=Number(day),list=restockArrivalConfig.arrivals;
  if(!Number.isInteger(num)||num<0||num>6)return;
  restockArrivalConfig.arrivals=list.includes(num)?list.filter(x=>x!==num):[...list,num];
+ restockArrivalDirty();guideRender();
+}
+async function restockArrivalSave(){
+ const c=restockArrivalConfig;
+ if(!c.arrivals.length){guideAlert('請先選擇至少一天到貨日');return}
+ if(c.orderDate!==guided.date)guided.date=c.orderDate;
+ c.saved=true;
+ try{localStorage.setItem('pazzo-restock-arrival-v2',JSON.stringify({orderDate:c.orderDate,arrivals:c.arrivals}))}
+ catch(e){c.saved=false;guideAlert('瀏覽器未允許保存設定，請確認儲存空間或隱私模式');guideRender();return}
+ await guideConfirmDate();
+ if(!guided.dateConfirmed)c.saved=false;
+ if(c.saved)c.expanded=false;
  guideRender();
 }
 function restockArrivalMarkup(){
  const c=restockArrivalConfig,weekday=restockOrderWeekday();
  const summary='打單：'+restockDayNames[weekday]+'｜到貨：'+
-  (c.arrivals.length?c.arrivals.map(d=>restockDayNames[d]).join('、'):'未選擇');
- const orderButtons=[1,2,3,4,5].map(day=>'<button type="button" class="'+(weekday===day?'primary':'')+
+  (c.arrivals.length?c.arrivals.map(d=>restockDayNames[d]).join('、'):'未選擇')+
+  '｜'+(c.saved?'已儲存':'尚未儲存');
+ const orders=[1,2,3,4,5].map(day=>'<button type="button" class="'+(weekday===day?'primary':'')+
   '" aria-pressed="'+(weekday===day)+'" onclick="restockArrivalChangeOrder('+day+')">'+restockDayNames[day]+'</button>').join('');
- const arrivalButtons=[1,2,3,4,5,6,0].map(day=>{
-  const chosen=c.arrivals.includes(day);
-  return '<button type="button" class="'+(chosen?'primary':'')+'" aria-pressed="'+chosen+
-   '" onclick="restockArrivalToggle('+day+')">'+(chosen?'✓ ':'')+restockDayNames[day]+'</button>';
+ const arrivals=[1,2,3,4,5,6,0].map(day=>{
+  const on=c.arrivals.includes(day);
+  return '<button type="button" class="'+(on?'primary':'')+'" aria-pressed="'+on+
+   '" onclick="restockArrivalToggle('+day+')">'+(on?'✓ ':'')+restockDayNames[day]+'</button>';
  }).join('');
  return '<section class="restock-arrival"><button type="button" class="restock-arrival-title" '+
   'aria-expanded="'+c.expanded+'" onclick="restockArrivalConfig.expanded=!restockArrivalConfig.expanded;guideRender()">'+
   '<b>01｜設定到貨日</b><span>'+(c.expanded?'⌃':'⌄')+'</span></button>'+
   (!c.expanded?'<p class="sub">'+summary+'</p>':
-   '<div class="restock-arrival-field"><span>打單日（單選）</span><div class="restock-arrival-buttons">'+orderButtons+'</div></div>'+
-   '<div class="restock-arrival-field"><span>到貨日（可複選）</span><div class="restock-arrival-buttons">'+arrivalButtons+'</div></div>')+
+   '<div class="restock-arrival-field"><span>打單日（單選）</span><div class="restock-arrival-buttons">'+orders+'</div></div>'+
+   '<div class="restock-arrival-field"><span>到貨日（可複選）</span><div class="restock-arrival-buttons">'+arrivals+'</div></div>'+
+   '<div class="restock-arrival-actions"><span class="sub">'+summary+'</span><button type="button" class="primary" onclick="restockArrivalSave()">儲存</button></div>')+
   '</section>';
 }
+function restockParseTabDate(tabName){
+ const txt=String(tabName||'').replace(/\s/g,'');
+ const m=/(?:^|[^\d])(?:(20\d\d)[-/]?)?(\d\d)[-/]?(\d\d)(?!\d)/.exec(txt);
+ if(!m)return '';
+ const base=new Date(restockArrivalConfig.orderDate+'T12:00:00');
+ const y=m[1]?Number(m[1]):base.getFullYear(),month=Number(m[2]),day=Number(m[3]);
+ const dates=m[1]?[y]:[y-1,y,y+1];
+ let closest='',distance=Infinity;
+ for(const yr of dates){
+  const d=new Date(yr,month-1,day,12);
+  if(d.getMonth()!==month-1||d.getDate()!==day)continue;
+  const iso=restockLocalISO(d),diff=Math.abs((d-base)/86400000);
+  if(diff<distance){closest=iso;distance=diff}
+ }
+ return closest;
+}
+function restockDateInBatch(date){
+ if(!date)return false;
+ const order=new Date(restockArrivalConfig.orderDate+'T12:00:00');
+ const d=new Date(date+'T12:00:00'),delta=Math.round((d-order)/86400000);
+ return delta>=0&&delta<=10;
+}
+function restockDateAllowed(date){
+ return !!date&&restockArrivalConfig.arrivals.includes(restockIsoDay(date))&&restockDateInBatch(date);
+}
+function restockStoreForPart(part){
+ const names=[...new Set(part.entries.map(r=>r.store).filter(Boolean))];
+ return names.length===1?names[0]:'';
+}
+function restockPartKey(file,part){return file.name+'|'+part.index+'|'+part.store}
+function restockPartCurrentDate(file,part){
+ return restockArrivalConfig.overrides[restockPartKey(file,part)]||part.date;
+}
+function restockAuditRows(){
+ const results=[];
+ for(const file of importState.demand){
+  if(!file.arrivalParts?.length){
+   results.push({file,part:null,store:'',date:'',status:'issue',reason:file.issue||'尚未辨識到貨日期'});
+   continue;
+  }
+  for(const part of file.arrivalParts){
+   const date=restockPartCurrentDate(file,part),store=part.store;
+   const valid=restockDateAllowed(date),normal=!!store&&restockAllowedWeekdays[store]?.includes(restockIsoDay(date));
+   const confirmed=!!restockArrivalConfig.overrides[restockPartKey(file,part)];
+   const status=confirmed?'ok':valid&&normal?'ok':'issue';
+   const reason=!date?'分頁沒有可辨識日期':!valid?'不在本次已儲存的到貨日期內':
+    !store?'無法單一確認門市':!normal?'非該門市常態到貨星期':'';
+   results.push({file,part,store,date,status,reason});
+  }
+ }
+ return results;
+}
+function restockAuditIssues(){return restockAuditRows().filter(r=>r.status!=='ok')}
+function restockAuditMarkup(){
+ const data=restockAuditRows(),issues=data.filter(r=>r.status!=='ok');
+ const c=restockArrivalConfig;
+ const headline=!data.length?'尚未匯入需求':(data.length-issues.length)+' 筆符合・'+issues.length+' 筆待確認';
+ const content=data.map((r,i)=>{
+  const source=r.part?r.part.name:'未選擇工作表';
+  const selected=r.date?(r.date+'（'+restockDayNames[restockIsoDay(r.date)]+'）'):'日期不明';
+  const buttons=restockArrivalConfig.arrivals.map(day=>{
+   const iso=restockArrivalISO(day);
+   return '<option value="'+iso+'" '+(r.date===iso?'selected':'')+'>'+iso+'（'+restockDayNames[day]+'）</option>';
+  }).join('');
+  return '<div class="restock-audit-row"><div><strong>'+esc(r.store||'門市待確認')+'</strong>｜'+esc(r.file.name)+
+   '｜分頁 '+esc(source)+'</div><div>'+esc(selected)+'　'+
+   (r.status==='ok'?'✓ 符合':'⚠ '+esc(r.reason))+'</div>'+
+   (r.status!=='ok'&&r.part?'<div class="restock-audit-fix"><label>修正到貨日 <select id="restockFix'+i+'">'+
+     '<option value="">請選擇</option>'+buttons+'</select></label>'+
+     '<button type="button" onclick="restockFixArrival('+i+')">確認修正</button></div>':'')+'</div>';
+ }).join('');
+ return '<section class="restock-audit"><button type="button" class="restock-arrival-title" aria-expanded="'+c.auditExpanded+
+  '" onclick="restockArrivalConfig.auditExpanded=!restockArrivalConfig.auditExpanded;guideRender()">'+
+  '<b>到貨日期核對</b><span>'+(c.auditExpanded?'⌃':'⌄')+'</span></button>'+
+  '<p class="'+(issues.length?'warn':'sub')+'">'+headline+'</p>'+
+  (c.auditExpanded?content||'<p class="sub">匯入門市需求 Excel 後會自動核對</p>':'')+'</section>';
+}
+function restockFixArrival(index){
+ const r=restockAuditRows()[index],picker=document.getElementById('restockFix'+index);
+ if(!r?.part||!picker?.value||!restockDateAllowed(picker.value)){guideAlert('請選擇本次有效到貨日期');return}
+ const date=picker.value,part=r.part,file=r.file;
+ restockArrivalConfig.overrides[restockPartKey(file,part)]=date;
+ part.entries=part.entries.map(row=>({...row,arrivalDate:date}));
+ file.entries=file.arrivalParts.flatMap(p=>p.entries.map(row=>({...row,arrivalDate:restockPartCurrentDate(file,p)})));
+ file.issue='';
+ guideRender();
+}
 function restockShowArrivalConfirm(){
- if(!restockArrivalConfig.arrivals.length){guideAlert('請先選擇至少一天到貨日');return}
- const modal=document.getElementById('restockArrivalConfirm');
- if(!modal)return;
+ if(!restockArrivalConfig.saved){guideAlert('請先儲存到貨日設定');return}
+ if(restockAuditIssues().length){restockArrivalConfig.auditExpanded=true;guideRender();guideAlert('請先完成到貨日期異常確認');return}
+ const modal=document.getElementById('restockArrivalConfirm');if(!modal)return;
  document.getElementById('restockArrivalConfirmOrder').textContent=
   restockArrivalConfig.orderDate+'（'+restockDayNames[restockOrderWeekday()]+'）';
  document.getElementById('restockArrivalConfirmDates').textContent=
@@ -2361,10 +2473,9 @@ function restockShowArrivalConfirm(){
 function restockFinishArrivalConfirm(){
  document.getElementById('restockArrivalConfirm')?.close();
  restockArrivalConfig.expanded=false;
- restockArrivalContinue();
+ restockArrivalOriginalGuideNext(2);
 }
 const restockArrivalOriginalGuideNext=guideNext;
-function restockArrivalContinue(){restockArrivalOriginalGuideNext(2)}
 guideNext=function(target){
  if(mode==='restock'&&target===2&&guided.stage===1){
   if(!guided.dateConfirmed||!importState.demand.some(f=>f.entries.length)||guideDemandIssues().length)
@@ -2378,40 +2489,104 @@ guideRender=function(){
  restockArrivalOriginalGuideRender();
  if(mode!=='restock'||guided.stage!==1)return;
  if(!restockArrivalConfig.initialized)restockArrivalReset();
- const area=document.getElementById('guidedArea');
- if(!area)return;
- const heading=area.querySelector('h3');
+ const area=document.getElementById('guidedArea'),heading=area?.querySelector('h3');
  if(!heading)return;
  heading.textContent='02｜匯入門市需求';
  heading.insertAdjacentHTML('beforebegin',restockArrivalMarkup());
+ const button=Array.from(area.querySelectorAll('button')).find(b=>b.textContent.includes('整理貨號'));
+ if(button){
+  button.disabled=button.disabled||!restockArrivalConfig.saved||restockAuditIssues().length>0;
+  button.insertAdjacentHTML('beforebegin',restockAuditMarkup());
+ }
 };
 const restockArrivalOriginalGuideSetDate=guideSetDate;
 guideSetDate=function(value){
+ if(mode==='restock'&&restockArrivalConfig.orderDate!==value){restockArrivalChangeDate(value);return}
  restockArrivalOriginalGuideSetDate(value);
- if(mode==='restock'&&/^\d{4}-\d{2}-\d{2}$/.test(value||''))
-  restockArrivalChangeDate(value);
+};
+const restockArrivalOriginalAutoChoose=guideAutoChoose;
+guideAutoChoose=async function(file){
+ if(mode!=='restock'||file.kind!=='demand')return restockArrivalOriginalAutoChoose(file);
+ file.arrivalParts=[];
+ const base=new Date(restockArrivalConfig.orderDate+'T12:00:00');
+ const candidates=file.book.tabs.map((tab,index)=>({tab,index,date:restockParseTabDate(tab.name)}))
+  .filter(c=>c.date&&restockDateInBatch(c.date)&&guideBrandMatch(c.tab.name,file.name));
+ if(!candidates.length){
+  file.issue='未找到本次打單後 10 天內的補貨到貨日分頁';
+  file.selected='';file.entries=[];return;
+ }
+ const issues=[];
+ for(const c of candidates){
+  try{
+   const entries=await guideReadSheet(file,c.index);
+   if(!entries.length)continue;
+   const storeSet=[...new Set(entries.map(r=>r.store))];
+   if(storeSet.length!==1){issues.push(c.tab.name+'：無法確認單一門市');continue}
+   const store=storeSet[0];
+   file.arrivalParts.push({index:c.index,name:c.tab.name,store,date:c.date,
+    entries:entries.map(row=>({...row,arrivalDate:c.date}))});
+  }catch(err){issues.push(c.tab.name+'：'+err.message)}
+ }
+ file.entries=file.arrivalParts.flatMap(p=>p.entries);
+ file.selected=file.arrivalParts.length>1?'arrival':file.arrivalParts.length?String(file.arrivalParts[0].index):'';
+ file.autoSelected=!!file.arrivalParts.length;
+ file.issue=issues.length?issues.join('；'):!file.entries.length?'無法辨識需求工作表':'';
+};
+const restockArrivalOriginalGuideFileMarkup=guideFileMarkup;
+guideFileMarkup=function(kind){
+ if(mode!=='restock'||kind!=='demand')return restockArrivalOriginalGuideFileMarkup(kind);
+ return importState.demand.map((f,i)=>{
+  const select=f.sheets?.length>1?'<select aria-label="工作表" onchange="selectImportedSheet(\'demand\','+i+',this.value)">'+
+    '<option value="">選擇本次工作表</option>'+
+    (f.arrivalParts?.length>1?'<option value="arrival" selected>本次到貨日（'+f.arrivalParts.length+' 個分頁）</option>':'')+
+    f.sheets.map((sh,j)=>'<option value="'+j+'" '+(f.selected===String(j)?'selected':'')+'>'+esc(sh.name)+'</option>').join('')+
+    '</select>':f.sheets?.length===1?'<span class="sub">'+esc(f.sheets[0].name)+'</span>':'';
+  return '<div class="guide-file"><span>'+esc(f.name)+'</span>'+select+
+   '<span class="sub">'+(f.autoSelected?'自動選取 · ':'')+f.entries.length+' 筆</span>'+
+   (f.issue?'<span class="warn">'+esc(f.issue)+'</span>':'')+
+   '<button onclick="removeImported(\'demand\','+i+')">移除</button></div>';
+ }).join('');
+};
+const restockArrivalOriginalSelect=selectImportedSheet;
+selectImportedSheet=async function(kind,index,value){
+ if(mode==='restock'&&kind==='demand'&&value==='arrival'){
+  const file=importState.demand[index];if(!file)return;
+  await guideAutoChoose(file);guideRender();return;
+ }
+ await restockArrivalOriginalSelect(kind,index,value);
+ if(mode!=='restock'||kind!=='demand')return;
+ const file=importState.demand[index];
+ if(!file)return;
+ if(value!==''){
+  const date=restockParseTabDate(file.sheets?.[Number(value)]?.name);
+  file.arrivalParts=[{index:Number(value),name:file.sheets[Number(value)].name,date,
+    store:[...new Set(file.entries.map(r=>r.store))].length===1?file.entries[0]?.store:'',
+    entries:file.entries.map(row=>({...row,arrivalDate:date}))}];
+  file.entries=file.arrivalParts[0].entries;
+  file.issue='';
+ }else{file.arrivalParts=[];file.issue=''}
+ guideRender();
 };
 const restockArrivalOriginalSetMode=setMode;
 setMode=function(m){
  restockArrivalOriginalSetMode(m);
- if(m==='restock'){
-  restockArrivalReset();
-  guideRender();
- }
+ if(m==='restock'){restockArrivalReset();guideRender()}
 };
 const restockArrivalOriginalClear=clearImportState;
 clearImportState=function(){restockArrivalOriginalClear();if(mode==='restock'){restockArrivalReset();guideRender()}};
 (function(){
  const css=document.createElement('style');
- css.textContent='.restock-arrival{border:1px solid #e1d8d1;border-radius:10px;padding:12px 14px;margin:12px 0 20px}'+
+ css.textContent='.restock-arrival,.restock-audit{border:1px solid #e1d8d1;border-radius:10px;padding:12px 14px;margin:12px 0 20px}'+
  '.restock-arrival-title{width:100%;border:0;background:transparent;display:flex;justify-content:space-between;align-items:center;text-align:left;padding:2px 0;cursor:pointer}'+
  '.restock-arrival-title b{font-size:15px}.restock-arrival-field{margin-top:12px;display:grid;gap:8px;font-size:13px}'+
- '.restock-arrival-buttons{display:flex;gap:7px;flex-wrap:wrap}.restock-arrival-buttons button{font-size:13px;padding:8px 11px}'+
+ '.restock-arrival-buttons,.restock-arrival-actions{display:flex;gap:7px;flex-wrap:wrap;align-items:center}.restock-arrival-actions{justify-content:space-between;margin-top:14px}'+
+ '.restock-arrival-buttons button{font-size:13px;padding:8px 11px}'+
+ '.restock-audit-row{padding:8px 0;border-bottom:1px solid #e6e1db;font-size:13px;line-height:1.8;overflow-wrap:anywhere}'+
+ '.restock-audit-fix{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:5px}'+
  '#restockArrivalConfirm{border:1px solid #d8c9bb;border-radius:12px;padding:22px;max-width:min(410px,calc(100vw - 30px))}'+
  '#restockArrivalConfirm::backdrop{background:#0005}';
  document.head.appendChild(css);
- const modal=document.createElement('dialog');
- modal.id='restockArrivalConfirm';
+ const modal=document.createElement('dialog');modal.id='restockArrivalConfirm';
  modal.innerHTML='<h3>確認到貨日</h3><p>請確認本次補貨設定</p>'+
   '<p><strong>打單日：</strong><span id="restockArrivalConfirmOrder"></span></p>'+
   '<p><strong>到貨日：</strong><span id="restockArrivalConfirmDates"></span></p>'+
