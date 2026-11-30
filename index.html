@@ -89,7 +89,7 @@
 .help-dialog h3{font-size:16px;margin:0 0 8px}
 .help-dialog p{margin:0 0 16px;line-height:1.7;font-size:14px}
 .help-dialog button{float:right}
-</style></head><body><header><div><h1>趴走．效率UPUPUP</h1><small>本機計算・操作測試版 v0.8.17</small></div><span class="badge">⚠ 測試版｜真實資料請先去識別及確認公司授權</span></header><main>
+</style></head><body><header><div><h1>趴走．效率UPUPUP</h1><small>本機計算・操作測試版 v0.8.18</small></div><span class="badge">⚠ 測試版｜真實資料請先去識別及確認公司授權</span></header><main>
 <div class="tabs"><button id="modeRestock" onclick="setMode('restock')">① 補貨</button><button id="modeNew" onclick="setMode('new')">② 新品</button><button onclick="setStep('settings')">⚙ 設定</button></div>
 <section id="home" class="card"><h2 id="modeTitle">選擇配貨作業</h2><div class="sub"><b>上傳請移除機密資訊，只留下貨號、檔期、品名、顏色、尺寸、現貨庫存與必要配貨數</b></div><div class="row"><button class="primary" onclick="sample()">使用模擬資料開始</button><button onclick="sampleAllStores()">全九店產檔驗收資料</button><button onclick="downloadTemplate()">下載 CSV 欄位範本</button></div></section>
 <section id="settings" class="card hide"><h2 id="settingsTitle">設定</h2><p class="sub">補貨與新品設定分開保存於目前瀏覽器，沒有同步至雲端。</p><div class="row" id="settingFields"></div><h3>配貨優先順序（最高到最低）</h3><div id="priority"></div><div class="row"><button class="primary" onclick="saveSettings()">儲存設定</button><button onclick="setStep('home')">返回</button></div></section>
@@ -1190,7 +1190,7 @@ downloadTemplateBasedFiles=async function(){
    if(verified.some((x,i)=>x!==rec[i].sku))throw Error(store+' '+zone+' SKU 核對失敗，停止下載');
    const batchSuffix=arrivalDate?arrivalDate.slice(5).replace('-',''):shortDate;
    const kind=mode==='restock'&&store==='信義'&&category==='紙袋'?'紙袋':modeName;
-   const filename=(store==='ATT'?'PA ATT':'PA'+store)+'店_'+zone+'_'+batchSuffix+kind+'.xlsx';
+   const filename=(store==='ATT'?'PA ATT':'PA'+store+'店')+'_'+zone+'_'+batchSuffix+kind+(mode==='restock'&&restockBatchNumber>1?'_'+restockBatchNumber:'')+'.xlsx';
    files.push({name:filename,blob,count,store,zone,arrivalDate,kind,skus:rec.length});
   }
   const actual=files.reduce((a,f)=>a+f.count,0);
@@ -1218,7 +1218,8 @@ downloadTemplateBasedFiles=async function(){
   const packed=zipRepack(contents),check=zipRead(new Uint8Array(await packed.arrayBuffer()));
   if(check.length!==contents.length||check.some((it,i)=>it.name!==contents[i].name||it.crc!==contents[i].crc||it.usize!==contents[i].usize))
    throw Error('ZIP 內容校驗失敗，停止下載');
-  downloadWorkbook(packed,'PAZZO_'+modeName+'_'+fullDate+'.zip');
+  downloadWorkbook(packed,'PAZZO_'+modeName+'_'+fullDate+(mode==='restock'&&restockBatchNumber>1?'_追加'+restockBatchNumber:'')+'.zip');
+  if(mode==='restock'&&!allocationTestOnly)restockExportSignature=restockSignature();
   const state=document.getElementById('exportStatus');
   if(state)state.textContent='ZIP 已下載：'+files.length+' 份 Excel，共 '+actual+' 件，含全部有實際配貨的門市與分區。正式系統相容性尚待驗證。';
  }catch(err){alert('打單檔案匯出停止：'+err.message)}
@@ -1333,14 +1334,14 @@ function saveCommonOrder(){
 savePriority=saveCommonOrder;
 cap=function(r){
  const stock=Math.max(0,Math.floor(Number(r.stock)||0));
- if(mode==='restock')return xinyiRule==='unrestricted'?stock:Math.max(0,stock-Number(saved.restock.safe||0));
+ if(mode==='restock')return xinyiRule==='unrestricted'&&!restockSpecialRule(r)?stock:Math.max(0,stock-restockReserve(r));
  // New-arrival automatic allocation retains at least half of positive SKU stock.
  // A zero-stock SKU remains visible with its actual order and negative EC balance.
  return stock===0?Number.MAX_SAFE_INTEGER:Math.floor(stock/2);
 };
 function xinyiRestockViolation(r){
  if(mode!=='restock'||xinyiRule!=='unrestricted')return false;
- const budget=Math.max(0,Number(r.stock||0)-Number(saved.restock.safe||0));
+ const budget=Math.max(0,Number(r.stock||0)-restockReserve(r));
  const other=stores.reduce((sum,store,i)=>sum+(store==='信義'?0:Number(r.qty[i]||0)),0);
  return other>budget||r.qty.reduce((a,b)=>a+Number(b||0),0)>r.stock;
 }
@@ -1348,8 +1349,8 @@ allocate=function(){
  for(const r of rows){
   if(r.blocked){r.qty=stores.map(()=>0);continue}
   const stock=Math.max(0,Math.floor(Number(r.stock)||0));
-  const generalLimit=Math.max(0,stock-Number(saved.restock.safe||0));
-  const totalLimit=mode==='new'?cap(r):xinyiRule==='unrestricted'?stock:generalLimit;
+  const generalLimit=Math.max(0,stock-restockReserve(r));
+  const totalLimit=mode==='new'?cap(r):xinyiRule==='unrestricted'&&!restockSpecialRule(r)?stock:generalLimit;
   const proposed=stores.map((store,i)=>mode==='new'&&store==='大隆'&&!includeDalong?0:Number(r.demand[i]||0));
   const allocated=stores.map(()=>0);
   let left=totalLimit,spentGeneral=0;
@@ -1357,7 +1358,7 @@ allocate=function(){
   for(const task of tasks){
    const store=task.store,index=stores.indexOf(store);if(index<0)continue;
    const desired=task.desired;
-   const special=mode==='restock'&&xinyiRule==='unrestricted'&&store==='信義';
+   const special=mode==='restock'&&xinyiRule==='unrestricted'&&!restockSpecialRule(r)&&store==='信義';
    const budget=special?left:mode==='restock'?Math.min(left,Math.max(0,generalLimit-spentGeneral)):left;
    const q=Math.min(desired,budget);
    allocated[index]+=q;left-=q;
@@ -2641,7 +2642,7 @@ function restockCodeReviewMarkup(){
  }).join('');
  return '<section class="restock-audit"><button type="button" class="restock-arrival-title" aria-expanded="'+c.codeExpanded+
   '" onclick="restockArrivalConfig.codeExpanded=!restockArrivalConfig.codeExpanded;guideRender()">'+
-  '<b>04｜貨號／條碼異常核對</b><span class="restock-collapse-cue">'+
+  '<b>05｜貨號／條碼異常</b><span class="restock-collapse-cue">'+
   (c.codeExpanded?'收合':'展開')+'<span class="restock-collapse-arrow"><i class="'+(c.codeExpanded?'is-up':'is-down')+'"></i></span></span></button>'+
   '<p class="'+(issues.length?'warn':'sub')+'">'+(issues.length?issues.length+' 筆待確認':'無待確認異常')+'</p>'+
   (c.codeExpanded?(content||'<p class="sub">沒有需要處理的異常</p>'):'')+'</section>';
@@ -2733,7 +2734,7 @@ function restockAuditMarkup(){
  }).join('');
  return '<section class="restock-audit"><button type="button" class="restock-arrival-title" aria-expanded="'+c.auditExpanded+
   '" onclick="restockArrivalConfig.auditExpanded=!restockArrivalConfig.auditExpanded;guideRender()">'+
-  '<b>03｜到貨日期核對</b><span class="restock-collapse-cue"><span>'+(c.auditExpanded?'收合':'展開')+
+  '<b>04｜到貨日期核對</b><span class="restock-collapse-cue"><span>'+(c.auditExpanded?'收合':'展開')+
   '</span><span class="restock-collapse-arrow" aria-hidden="true"><i class="'+(c.auditExpanded?'is-up':'is-down')+'"></i></span></span></button>'+
   '<p class="'+(issues.length?'warn':'sub')+'">'+headline+'</p>'+
   (c.auditExpanded?(content||'<p class="sub">沒有需要處理的異常</p>'):'')+'</section>';
@@ -2805,13 +2806,14 @@ guideRender=function(){
  if(!heading)return;
  const button=Array.from(area.querySelectorAll('button')).find(b=>b.textContent.includes('整理貨號'));
  if(!button)return;
- heading.textContent='02｜匯入門市需求';
+ heading.textContent='03｜匯入門市需求';
  // Single coherent panel. Move the EXISTING import controls without recreating them.
  // All date confirmation, file inputs, worksheet selectors and handlers stay intact.
  const group=document.createElement('div');
  group.className='restock-steps-group';
  area.insertBefore(group,heading);
  group.insertAdjacentHTML('beforeend',restockArrivalMarkup());
+ group.insertAdjacentHTML('beforeend',restockSpecialMarkup());
  const demandSection=document.createElement('section');
  demandSection.className='restock-demand-section';
  group.appendChild(demandSection);
@@ -3337,7 +3339,7 @@ function restockDetailRows(){
   const demand=row.demand.reduce((a,b)=>a+Number(b||0),0);
   let status='已確認';
   const details=[row.spu||'',row.color||'',row.size||'',row.name||'',row.sku,
-   Number(row.stock||0),Number(saved.restock.safe||0),demand,qty,Number(row.stock||0)-qty,''];
+   Number(row.stock||0),restockReserve(row),demand,qty,Number(row.stock||0)-qty,''];
   for(const store of stores){
    const index=stores.indexOf(store),parts=restockZoneCatalog[store]||[];
    const actual=Number(row.qty[index]||0),info=zoneForSKU(row,store);
@@ -3886,4 +3888,87 @@ downloadResult=function(){
  }catch(error){alert('新品配貨總覽 Excel 匯出停止：'+error.message)}
 };
 
+
+/* Batch-scoped replenishment controls; no permanent SKU rules. */
+var restockSpecialRules=[],restockSpecialExpanded=false,restockSpecialDraft={codes:'',kind:'count',value:'0'};
+var restockBatchNumber=1,restockBatchHistory=[],restockExportSignature='',restockCurrentCompleted=false;
+function restockSpecialRule(r){
+ const sku=String(r.sku||'').toUpperCase(),spu=String(r.spu||'').toUpperCase();
+ if(!restockSpecialRules)return null;
+ return restockSpecialRules.find(x=>x.code===sku)||restockSpecialRules.find(x=>x.code===spu)||null;
+}
+function restockReserve(r){
+ const rule=restockSpecialRule(r),stock=Math.max(0,Math.floor(Number(r.stock)||0));
+ return rule?(rule.kind==='percent'?Math.ceil(stock*rule.value/100):rule.value):Number(saved.restock.safe||0);
+}
+function restockSpecialMarkup(){
+ const d=restockSpecialDraft;if(!d)return '';
+ return '<section id="restockSpecialSection" class="restock-audit"><button type="button" class="restock-arrival-title" aria-expanded="'+restockSpecialExpanded+'" onclick="restockSpecialExpanded=!restockSpecialExpanded;guideRender()"><b>02｜特定商品庫存設定</b><span class="restock-collapse-cue">'+(restockSpecialExpanded?'收合':'展開')+'<span class="restock-collapse-arrow"><i class="'+(restockSpecialExpanded?'is-up':'is-down')+'"></i></span></span></button><p class="sub">'+(restockSpecialRules.length?'已設定 '+restockSpecialRules.length+' 個貨號／條碼':'尚未設定特定商品')+'</p>'+
+ (restockSpecialExpanded?'<p class="sub">僅適用本批；未設定商品沿用一般安全庫存。</p><label>貼上貨號（9 碼或 13 碼）<textarea id="restockSpecialCodes" rows="3" style="display:block;width:100%;margin:8px 0;padding:8px" oninput="restockSpecialDraft.codes=this.value">'+esc(d.codes)+'</textarea></label><div class="row"><label>計算方式 <select onchange="restockSpecialDraft.kind=this.value;guideRender()"><option value="count" '+(d.kind==='count'?'selected':'')+'>件數</option><option value="percent" '+(d.kind==='percent'?'selected':'')+'>庫存百分比</option></select></label><label>保留庫存 <input type="number" min="0" step="1" value="'+esc(d.value)+'" oninput="restockSpecialDraft.value=this.value"> '+(d.kind==='count'?'件':'%')+'</label><button onclick="restockAddSpecial()">＋ 新增設定</button></div>'+restockSpecialRules.map((x,i)=>'<div class="row" style="justify-content:space-between"><span>'+esc(x.code)+'｜保留 '+x.value+(x.kind==='count'?' 件':'%')+'</span><button onclick="restockSpecialRules.splice('+i+',1);guideRender()">移除</button></div>').join(''):'')+'</section>';
+}
+function restockAddSpecial(){
+ const d=restockSpecialDraft,codes=[...new Set(d.codes.trim().toUpperCase().split(/[\s,，、;；]+/).filter(Boolean))],n=Number(d.value);
+ if(!codes.length||codes.some(x=>!/^(?:[A-Z0-9]{9}|[A-Z0-9]{13})$/.test(x))||d.value.trim()===''||!Number.isInteger(n)||n<0||(d.kind==='percent'&&n>100)){alert('請輸入有效 9 碼貨號或 13 碼條碼，以及正確保留庫存');return}
+ for(const code of codes){restockSpecialRules=restockSpecialRules.filter(x=>x.code!==code);restockSpecialRules.push({code,kind:d.kind,value:n})}
+ d.codes='';guideRender();
+}
+function restockResetSpecial(){restockSpecialRules=[];restockSpecialExpanded=false;restockSpecialDraft={codes:'',kind:'count',value:'0'}}
+function restockSignature(){return JSON.stringify([restockArrivalConfig.orderDate,rows.map(r=>[r.sku,r.qty,r.zoneManual||null]),restockSpecialRules])}
+function restockHistoryKey(){return 'pazzo-restock-batches-v1-'+(restockArrivalConfig.orderDate||localToday())}
+function restockLoadHistory(){try{const x=JSON.parse(localStorage.getItem(restockHistoryKey())||'[]');return Array.isArray(x)?x:[]}catch(e){return []}}
+function restockCompleteBatch(){
+ if(mode!=='restock'||allocationTestOnly||!rows.length||restockExportSignature!==restockSignature()){alert('⚠️ 請先下載本批打單 Excel，並完成 OMS 打單。');return}
+ if(!confirm('確認本批已完成 OMS 打單？'))return;
+ const line=document.getElementById('lineAll').value;if(!line.trim()){alert('請先完成 LINE 到貨資訊');return}
+ const history=restockLoadHistory();
+ if(history.length!==restockBatchNumber-1){alert('批次紀錄已變更，請勿重複完成');return}
+ const item={number:restockBatchNumber,line:restockCurrentLine||line,count:rows.reduce((n,r)=>n+r.qty.reduce((a,b)=>a+b,0),0)};
+ try{localStorage.setItem(restockHistoryKey(),JSON.stringify([...history,item]));restockBatchHistory=restockLoadHistory();if(restockBatchHistory.length!==restockBatchNumber)throw Error('讀回失敗')}catch(e){alert('批次保存失敗：'+e.message);return}
+ restockCurrentCompleted=true;restockResultButtons();renderLineNotices();
+}
+function restockStartAdditional(){
+ const history=restockLoadHistory();
+ if(!history.length){alert('⚠️ 第一批補貨尚未完成打單，請先完成一般補貨。');return}
+ if(restockBatchNumber>1&&!restockCurrentCompleted&&step!=='home'){alert('⚠️ 本批追加補貨尚未完成。');return}
+ if(step==='home'&&restockBatchNumber>1&&!restockCurrentCompleted){alert('⚠️ 本批追加補貨尚未完成。');return}
+ if(!confirm('開始下一批追加補貨？請重新匯入追加需求及已反映前批扣庫的最新庫存。'))return;
+ const date=restockArrivalConfig.orderDate;
+ clearImportState();rows=[];restockResetSpecial();restockBatchHistory=history;restockBatchNumber=history.length+1;restockCurrentCompleted=false;restockExportSignature='';
+ if(restockArrivalConfig.orderDate!==date){restockArrivalConfig.orderDate=date;guided.date=date;restockApplyActiveDay()}
+ setStep('home');guideRender();
+}
+function restockResultButtons(){
+ const host=document.getElementById('restockBatchResult');if(!host)return;
+ host.hidden=mode!=='restock'||allocationTestOnly;
+ host.innerHTML='<b>第 '+String(restockBatchNumber).padStart(2,'0')+' 批｜'+(restockCurrentCompleted?'已完成打單':'尚未確認打單完成')+'</b><div class="row"><button class="primary" '+(restockCurrentCompleted?'disabled':'')+' onclick="restockCompleteBatch()">確認本批打單完成</button><button onclick="restockStartAdditional()">＋ 追加補貨</button></div>';
+}
+var restockCurrentLine='';
+function restockCombineLine(text,history){
+ const all=[...history.map(x=>x.line),text].filter(Boolean),blocks=all.flatMap(x=>x.split('\n-\n')),groups=new Map();
+ for(const b of blocks){const first=b.split('\n')[0],store=stores.find(st=>first.startsWith(st==='ATT'?'PA ATT_':'PA'+st+'店_'))||'';if(!groups.has(store))groups.set(store,[]);groups.get(store).push(b)}
+ return [...stores,''].flatMap(st=>groups.get(st)||[]).join('\n-\n');
+}
+const batchBaseLine=renderLineNotices;
+renderLineNotices=function(){batchBaseLine();if(mode!=='restock'||allocationTestOnly)return;const host=document.getElementById('lineAll');if(!host)return;restockCurrentLine=host.value;if(!host.value)return;if(restockBatchNumber>1){
+ const lines=host.value.split('\n').map(x=>x.startsWith('PA')?x.replace(/\(共/, '_'+restockBatchNumber+'(共'):x).join('\n');restockCurrentLine=lines;
+ host.value=restockCombineLine(lines,restockBatchHistory.filter(x=>x.number<restockBatchNumber));
+}};
+const batchBaseRender=guideRender;
+guideRender=function(){batchBaseRender();if(mode!=='restock'||guided.stage!==1)return;const root=document.getElementById('guidedArea');if(!root)return;const bar=document.createElement('div');bar.className='row';bar.innerHTML='<button '+(restockBatchNumber===1?'class="active"':'')+' onclick="restockSelectNormal()">一般補貨</button><button '+(restockBatchNumber>1?'class="active"':'')+' onclick="restockStartAdditional()">＋ 追加補貨</button><span class="sub">第 '+String(restockBatchNumber).padStart(2,'0')+' 批</span>';root.prepend(bar)};
+function restockSelectNormal(){if(restockBatchNumber===1)return;if(!confirm('返回一般補貨？本批未完成資料將清除。'))return;setMode('restock')}
+const batchBaseNext=guideNext;
+guideNext=function(target){
+ if(mode==='restock'&&guided.stage===1&&target===2){
+  if(restockSpecialDraft.codes.trim()){alert('尚有未新增的特定商品設定，請先新增或清空');restockSpecialExpanded=true;guideRender();return}
+  const dialog=document.getElementById('restockSpecialConfirm');dialog.showModal();return;
+ }
+ return batchBaseNext(target);
+};
+function restockSpecialConfirmProceed(){document.getElementById('restockSpecialConfirm').close();batchBaseNext(2)}
+function restockSpecialConfirmBack(){document.getElementById('restockSpecialConfirm').close();restockSpecialExpanded=true;guideRender();document.getElementById('restockSpecialSection')?.scrollIntoView({block:'center'})}
+const batchBaseMode=setMode;
+setMode=function(m){restockResetSpecial();restockBatchNumber=1;restockBatchHistory=[];restockCurrentCompleted=false;restockExportSignature='';batchBaseMode(m)};
+const batchBaseApprove=approve;
+approve=function(){batchBaseApprove();if(step==='result')restockResultButtons()};
+(function(){const dlg=document.createElement('dialog');dlg.id='restockSpecialConfirm';dlg.className='help-dialog';dlg.innerHTML='<h3>特定商品庫存確認</h3><p><b>已經確定好特定商品庫存設定了ㄇ？</b></p><div class="row"><button onclick="restockSpecialConfirmBack()">返回設定</button><button class="primary" onclick="restockSpecialConfirmProceed()">確認，繼續</button></div>';document.body.appendChild(dlg);const host=document.createElement('div');host.id='restockBatchResult';host.className='box';host.hidden=true;document.getElementById('result').appendChild(host);if(mode==='restock')guideRender()})();
 </script></body></html>
