@@ -89,21 +89,21 @@
 .help-dialog h3{font-size:16px;margin:0 0 8px}
 .help-dialog p{margin:0 0 16px;line-height:1.7;font-size:14px}
 .help-dialog button{float:right}
-</style></head><body><header><div><h1>趴走．效率UPUPUP</h1><small>本機計算・操作測試版 v0.8.16</small></div><span class="badge">⚠ 測試版｜真實資料請先去識別及確認公司授權</span></header><main>
+</style></head><body><header><div><h1>趴走．效率UPUPUP</h1><small>本機計算・操作測試版 v0.8.17</small></div><span class="badge">⚠ 測試版｜真實資料請先去識別及確認公司授權</span></header><main>
 <div class="tabs"><button id="modeRestock" onclick="setMode('restock')">① 補貨</button><button id="modeNew" onclick="setMode('new')">② 新品</button><button onclick="setStep('settings')">⚙ 設定</button></div>
 <section id="home" class="card"><h2 id="modeTitle">選擇配貨作業</h2><div class="sub"><b>上傳請移除機密資訊，只留下貨號、檔期、品名、顏色、尺寸、現貨庫存與必要配貨數</b></div><div class="row"><button class="primary" onclick="sample()">使用模擬資料開始</button><button onclick="sampleAllStores()">全九店產檔驗收資料</button><button onclick="downloadTemplate()">下載 CSV 欄位範本</button></div></section>
 <section id="settings" class="card hide"><h2 id="settingsTitle">設定</h2><p class="sub">補貨與新品設定分開保存於目前瀏覽器，沒有同步至雲端。</p><div class="row" id="settingFields"></div><h3>配貨優先順序（最高到最低）</h3><div id="priority"></div><div class="row"><button class="primary" onclick="saveSettings()">儲存設定</button><button onclick="setStep('home')">返回</button></div></section>
 <section id="work" class="hide"><div class="card"><h2 id="workTitle">配貨預覽</h2><div class="row" id="workActions"><button onclick="setStep('home')">重新匯入</button><button onclick="allocate()">重新計算建議</button><button onclick="restore()">還原建議</button><button class="primary" onclick="approve()">套用</button></div><div id="newControls"></div><div id="summary" class="row"></div><div id="alerts"></div><div class="tablebox"><table><thead id="thead"></thead><tbody id="tbody"></tbody></table></div></div></section>
-<section id="result" class="card hide"><h2>配貨結果總覽</h2><div id="resultSummary"></div><div id="zoneSummary" style="display:none"></div><div id="zoneEditor" style="margin:10px 0"></div><div class="row"><button onclick="setStep('work')">返回預覽</button><button onclick="downloadResult()">匯出配貨總覽 Excel</button><button class="primary" onclick="downloadTemplateBasedFiles()">下載全門市打單 Excel ZIP（測試）</button></div><div class="warn" style="padding:10px 12px"><b>匯入提醒</b>：上傳前請確認已移除公司機密資訊；正式打單前，請先確認匯出檔案正確。</div>
-<div class="row" style="gap:10px"><label><b>首次設定／更換兩份公版（xlsx）</b> <input id="originalTemplates" type="file" accept=".xlsx" multiple onchange="inspectOriginalTemplates(event)"></label><button type="button" onclick="clearLocalTemplates()">清除範本</button></div>
-<div id="templateInfo" class="sub">正在檢查本機已保存的範本…</div>
+<section id="result" class="card hide"><h2>配貨結果總覽</h2><h3>01｜配貨確認</h3><div id="resultSummary"></div><div id="zoneSummary" style="display:none"></div><div id="zoneEditor" style="margin:10px 0"></div><h3>02｜下載打單資料</h3><div class="row"><button onclick="setStep('work')">返回預覽</button><button onclick="downloadResult()">匯出配貨總覽 Excel</button><button class="primary" onclick="downloadTemplateBasedFiles()">下載全門市打單 Excel ZIP（測試）</button></div><div class="warn" style="padding:10px 12px"><b>匯入提醒</b>：上傳前請確認已移除公司機密資訊；正式打單前，請先確認匯出檔案正確。</div>
+<details style="margin:12px 0"><summary>打單公版設定</summary><div class="row" style="gap:10px"><label><b>首次設定／更換兩份公版（xlsx）</b> <input id="originalTemplates" type="file" accept=".xlsx" multiple onchange="inspectOriginalTemplates(event)"></label><button type="button" onclick="clearLocalTemplates()">清除範本</button></div>
+<div id="templateInfo" class="sub">正在檢查本機已保存的範本…</div></details>
 <div id="missing"></div>
 <div class="card" style="background:#faf7f3;margin-top:16px">
-<h3>LINE 到貨資訊｜全部門市</h3>
+<h3>03｜LINE 到貨資訊</h3>
 <p class="sub">依配貨結果彙整件數，可編輯後整份複製。</p>
 <div class="row" id="lineDayWrap"><label>到貨批次 <select id="lineBatch" onchange="onLineBatchChanged()"><option value="wed">週三</option><option value="thu">週四</option><option value="fri">週五</option><option value="sun">週日</option></select></label><label>到貨日期（可修改）<input id="lineDate" type="date" onchange="renderLineNotices()" style="width:160px"></label></div>
 <div class="row"><button class="primary" onclick="copyAllLine()">複製全部門市 LINE 資訊</button><button onclick="renderLineNotices()">依最新配貨重新整理</button></div>
-<textarea id="lineAll" rows="24" style="width:100%;font-family:ui-monospace,monospace;font-size:13px;line-height:1.7;border:1px solid #d8cbc0;border-radius:10px;padding:12px;resize:vertical"></textarea>
+<textarea id="lineAll" rows="12" style="width:100%;font-family:ui-monospace,monospace;font-size:13px;line-height:1.7;border:1px solid #d8cbc0;border-radius:10px;padding:12px;resize:vertical"></textarea>
 <div id="lineWarning" class="sub" style="display:none"></div></div><div id="exportStatus" class="sub"></div></section>
 <dialog id="contextHelpDialog" class="help-dialog" aria-labelledby="contextHelpTitle" aria-describedby="contextHelpText"><h3 id="contextHelpTitle"></h3><div id="contextHelpText"></div><button type="button" onclick="document.getElementById('contextHelpDialog').close()">關閉</button></dialog>
 <footer><div>此測試網站程式碼公開；請勿將公司內部 Excel、Google Sheets 憑證、密碼或真實營運資料寫入 GitHub 倉庫。檔案讀取與計算在瀏覽器端執行。</div></footer></main><script>
@@ -850,7 +850,17 @@ function zoneForSKU(r,store){
  }
  if(given){
   const count=Object.values(given).reduce((a,b)=>a+b,0);
-  return {values:given,names,verified:count===q};
+  if(count===q)return {values:given,names,verified:true};
+  if(count>q&&!allocationTestOnly){
+   const entries=restockDedupView().rows.filter(x=>x.sku===r.sku&&x.store===store&&Number(x.qty)>0);
+   if(entries.length&&entries.every(x=>x.zone&&names.includes(x.zone))&&entries.reduce((a,x)=>a+Number(x.qty),0)===count){
+    const values=Object.fromEntries(names.map(z=>[z,0]));let left=q;
+    const ordered=entries.slice().sort((a,b)=>String(a.arrivalDate||'').localeCompare(String(b.arrivalDate||''))||Number(b.zone.includes('陳列'))-Number(a.zone.includes('陳列')));
+    for(const x of ordered){const n=Math.min(left,Number(x.qty));values[x.zone]+=n;left-=n;}
+    return {values,names,verified:left===0};
+   }
+  }
+  return {values:given,names,verified:false};
  }
  if(names.length===1)return {values:{[names[0]]:q},names,verified:true};
  return {values:{},names,verified:false};
@@ -899,7 +909,7 @@ function renderBreakdown(){
  }
  const edit=document.getElementById('zoneEditor');
  if(!pending.length){edit.innerHTML='';return}
- edit.innerHTML='<details open><summary><b>補貨分區待確認：'+pending.length+' 筆 SKU／門市</b>（輸入各倉庫實際數量後才允許匯出）</summary><div class="tablebox" style="max-height:400px"><table class="zone-edit-table"><thead><tr><th>門市</th><th>品號</th><th>配貨總數</th><th>倉庫／陳列分區</th><th>已填合計</th></tr></thead><tbody>'+
+ edit.innerHTML='<details><summary><b>補貨分區待確認：'+pending.length+' 筆 SKU／門市</b>（輸入各倉庫實際數量後才允許匯出）</summary><div class="tablebox" style="max-height:400px"><table class="zone-edit-table"><thead><tr><th>門市</th><th>品號</th><th>配貨總數</th><th>倉庫／陳列分區</th><th>已填合計</th></tr></thead><tbody>'+
  pending.map(({r,i,store,q,info})=>'<tr><td>'+store+'</td><td>'+esc(r.sku)+'</td><td>'+q+'</td><td>'+info.names.map(z=>'<label style="display:inline-flex;gap:5px;align-items:center;margin:4px">'+z+' <input type="number" min="0" max="'+q+'" value="'+(info.values[z]??0)+'" onchange="setZoneQty('+i+',decodeURIComponent(\''+encodeURIComponent(store)+'\'),decodeURIComponent(\''+encodeURIComponent(z)+'\'),this.value)"></label>').join('')+'</td><td class="error">'+Object.values(info.values).reduce((a,b)=>a+Number(b||0),0)+'／'+q+'</td></tr>').join('')+'</tbody></table></div></details>';
 }
 const originalApproveGogo=approve;
@@ -935,7 +945,7 @@ function displayDateAndTime(timeText){
  const day=weekdayZh[d.getDay()];
  const m=String(timeText||'').match(/^\([^)]+\)\s*(.*)$/);
  const t=(m?m[1]:timeText||'').trim();
- return md+'('+day+')'+(t&&t!=='（時間待確認）'?' '+t:'');
+ return md+'('+day+')'+(t&&t!=='（時間待確認）'?t:'（時間待確認）');
 }
 renderLineNotices=function(){
  const host=document.getElementById('lineAll');if(!host)return;
@@ -958,7 +968,7 @@ renderLineNotices=function(){
   }
   // No display line unless source explicitly had a display section or new-product display is required.
   const lines=[...info].filter(([z,n])=>n>0 || (unresolved&&allZonesForStore(store).includes(z)))
-    .map(([z,n])=>'PA'+(store==='ATT'?' ATT':store)+'店_'+z+'_'+(label+(mode==='new'?'新品':'補貨'))+'(共'+(unresolved?'待確認':n)+'件)');
+    .map(([z,n])=>(store==='ATT'?'PA ATT':'PA'+store+'店')+'_'+z+'_'+(label+(mode==='new'?'新品':'補貨'))+'(共'+(unresolved?'待確認':n)+'件)');
   if(!lines.length)continue;
   sections.push(lines.join('\n')+'\n\n'+displayDateAndTime(time));
  }
@@ -1099,7 +1109,7 @@ function xinyiRestockPaperBag(store,name){
 }
 /* Date-specific OMS packing. Never invent or exceed source demand per date. */
 function restockVerifiedSplit(row,store,zoneValues){
- const source=importState.demand.flatMap(f=>f.entries).filter(x=>x.sku===row.sku&&x.store===store&&Number(x.qty)>0);
+ const source=restockDedupView().rows.filter(x=>x.sku===row.sku&&x.store===store&&Number(x.qty)>0);
  if(!source.length)throw Error(store+' '+row.sku+' 缺少到貨日來源需求');
  const byDate=new Map();
  for(const x of source){
@@ -1173,7 +1183,7 @@ downloadTemplateBasedFiles=async function(){
   const files=[];
   for(const [key,originalRecords] of fileRows.entries()){
    const [store,arrivalDate,zone,category]=key.split('|'),system=store==='信義'?'實業':'美學';
-   const rec=store==='信義'?mergeXinyiPackingRecords(originalRecords):originalRecords;
+   const rec=(store==='信義'?mergeXinyiPackingRecords(originalRecords):originalRecords.slice()).sort((a,b)=>String(a.sku)<String(b.sku)?-1:String(a.sku)>String(b.sku)?1:0);
    const blob=await outputFromOriginal(originalTemplateFiles.get(system),rec,store==='信義'?'信義':'美學');
    const count=rec.reduce((a,x)=>a+x.qty,0);
    const verified=await verifyExportedWorkbook(blob,rec.length,count,store==='信義'?'信義':'美學');
@@ -1343,13 +1353,14 @@ allocate=function(){
   const proposed=stores.map((store,i)=>mode==='new'&&store==='大隆'&&!includeDalong?0:Number(r.demand[i]||0));
   const allocated=stores.map(()=>0);
   let left=totalLimit,spentGeneral=0;
-  for(const store of commonPriority){
-   const index=stores.indexOf(store);if(index<0)continue;
-   const desired=proposed[index];
+  const tasks=mode==='restock'&&!allocationTestOnly&&restockOrderWeekday()===3?restockDedupView().rows.filter(x=>x.sku===r.sku&&Number(x.qty)>0).reduce((out,x)=>{const key=x.arrivalDate+'|'+x.store;const old=out.find(t=>t.key===key);if(old)old.desired+=Number(x.qty);else out.push({key,store:x.store,date:x.arrivalDate,desired:Number(x.qty)});return out},[]).sort((a,b)=>String(a.date).localeCompare(String(b.date))||commonPriority.indexOf(a.store)-commonPriority.indexOf(b.store)):commonPriority.map(store=>({store,desired:proposed[stores.indexOf(store)]}));
+  for(const task of tasks){
+   const store=task.store,index=stores.indexOf(store);if(index<0)continue;
+   const desired=task.desired;
    const special=mode==='restock'&&xinyiRule==='unrestricted'&&store==='信義';
    const budget=special?left:mode==='restock'?Math.min(left,Math.max(0,generalLimit-spentGeneral)):left;
    const q=Math.min(desired,budget);
-   allocated[index]=q;left-=q;
+   allocated[index]+=q;left-=q;
    if(mode==='restock'&&!special)spentGeneral+=q;
   }
   r.qty=allocated;
@@ -1581,11 +1592,12 @@ async function impXlsxSheets(file){
  let shared=[];
  const ss=find('xl/sharedStrings.xml');
  if(ss){const xml=await decodeXml(ss);shared=Array.from(xml.getElementsByTagNameNS(ns,'si')).map(n=>n.textContent||'')}
- const tabs=Array.from(book.getElementsByTagNameNS(ns,'sheet')).map((n,i)=>({name:n.getAttribute('name')||('工作表'+(i+1)),id:n.getAttribute('r:id')||n.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id')}));
+ const tabs=Array.from(book.getElementsByTagNameNS(ns,'sheet')).map((n,i)=>({name:n.getAttribute('name')||('工作表'+(i+1)),id:n.getAttribute('r:id')||n.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id'),hidden:['hidden','veryHidden'].includes(n.getAttribute('state'))}));
  const rel=find('xl/_rels/workbook.xml.rels'),relMap=new Map();
  if(rel){const xml=await decodeXml(rel);for(const n of Array.from(xml.getElementsByTagName('Relationship')))relMap.set(n.getAttribute('Id'),n.getAttribute('Target'))}
  const results=[];
  for(const [i,tab] of tabs.entries()){
+  if(tab.hidden)continue;
   let target=relMap.get(tab.id)||('worksheets/sheet'+(i+1)+'.xml');
   target=target.replace(/^\/?xl\//,'').replace(/^\/+/, '');
   const entry=find('xl/'+target);
@@ -1919,8 +1931,8 @@ async function guideOpenWorkbook(file){
  const tabs=sheetElements.map((e,i)=>{
   let target=rels.get(e.getAttributeNS(rns,'id'))||('worksheets/sheet'+(i+1)+'.xml');
   target=target.replace(/^\/?xl\//,'').replace(/^\/+/,'');
-  return {name:e.getAttribute('name')||('工作表'+(i+1)),entry:find('xl/'+target)};
- }).filter(x=>x.entry);
+  return {name:e.getAttribute('name')||('工作表'+(i+1)),entry:find('xl/'+target),hidden:['hidden','veryHidden'].includes(e.getAttribute('state'))};
+ }).filter(x=>x.entry&&!x.hidden);
  return {entries,tabs,shared:null,find,parse};
 }
 async function guideReadSheet(file,index){
@@ -2084,10 +2096,11 @@ impDemandTable=function(data,source){
    if(qty===0)continue;
    if(!stores.includes(c.store))throw Error(source+'：未知門市 '+c.store);
    let zone=c.zone;
-   if(mode==='restock'&&c.store==='光復'&&floorIdx>=0){
+   if(mode==='restock'&&['光復','文心'].includes(c.store)&&floorIdx>=0){
     const floor=String(row[floorIdx]??'').trim();
-    if(floor==='2'||floor==='3')zone=floor+'F倉庫';
-    else if(!zone)throw Error(source+'：光復 '+sku+' 有補貨需求，但樓層不是 2／3');
+    const allowed=c.store==='文心'?['1','2']:['2','3'];
+    if(allowed.includes(floor))zone=floor+'F'+(String(zone).includes('陳列')?'陳列':'倉庫');
+    else if(!zone)throw Error(source+'：'+c.store+' '+sku+' 有補貨需求，但樓層無法辨識');
    }
    const explicitNine=guide9(row,head,sku);
    if(!explicitNine){noCode++;continue}
@@ -2232,6 +2245,7 @@ function guideRender(){
   }
  }
  if(stage===3)content='<h3>03｜匯入後台庫存</h3><p class="sub">查完所有批次貨號後，上傳後台庫存，可多檔、分次補充。</p>'+
+ '<div style="background:#fce8e8;color:#a53a42;border:1px solid #efc4c8;padding:12px;border-radius:9px;font-weight:600;margin:10px 0">⚠️ 上傳庫存檔案前，請先刪除 G 欄（含）以後的所有資訊，僅保留 A～F 欄。</div>'+
  '<label class="guide-upload">選擇庫存檔案 <input aria-label="選擇庫存檔案" type="file" multiple accept=".xlsx,.csv" onchange="importFiles(\'stock\',this.files);this.value=\'\'"></label>'+
  guideFileMarkup('stock')+
  '<p class="sub">需求 '+t.demand.length+' 筆｜庫存 '+stock.length+' 筆｜待對應 '+t.warnings.filter(x=>x.startsWith('缺少庫存')).length+' 筆</p>'+
@@ -2400,7 +2414,7 @@ function restockLocalISO(date){
 }
 function restockIsoDay(date){return new Date(date+'T12:00:00').getDay()}
 function restockOrderWeekday(){return restockIsoDay(restockArrivalConfig.orderDate||guided.date)}
-function restockDefaultArrival(day){return day===1?[3,4]:day===3?[5]:[]}
+function restockDefaultArrival(day){return day===1?[3,4]:day===3?[5,0]:[]}
 function restockArrivalISO(weekday){
  const start=new Date((restockArrivalConfig.orderDate||guided.date)+'T12:00:00');
  const delta=(weekday-start.getDay()+7)%7||7;
@@ -2408,7 +2422,7 @@ function restockArrivalISO(weekday){
  return restockLocalISO(start);
 }
 function restockWeeklyDefaults(){
- return {1:[3,4],2:[],3:[5],4:[],5:[]};
+ return {1:[3,4],2:[],3:[5,0],4:[],5:[]};
 }
 function restockValidWeekly(value){
  return value&&[1,2,3,4,5].every(day=>Array.isArray(value[day])&&
@@ -3068,25 +3082,26 @@ renderLineNotices=function(){
   }
   const dateList=[...new Set([...summary.keys()].map(k=>k.split('|')[0]))].sort();
   const output=[];
-  for(const date of dateList){
+  for(const store of stores)for(const date of dateList){
    const day=restockIsoDay(date),dayKey=day===5?'fri':day===0?'sun':'';
-   const mmdd=date.slice(5).replace('-','');
-   const md=date.slice(5).replace('-','/');
-   output.push('【'+md+'（'+restockDayNames[day]+'）到貨】');
-   for(const store of stores){
+   const mmdd=(restockArrivalConfig.orderDate||localToday()).slice(5).replace('-','');
+   const md=Number(date.slice(5,7))+'/'+Number(date.slice(8));
+   {
     const lines=[...summary].filter(([k,v])=>k.startsWith(date+'|'+store+'|')&&v>0);
     if(!lines.length)continue;
     for(const [key,count] of lines){
      const [, ,zone,category]=key.split('|');
-     output.push('PA'+(store==='ATT'?' ATT':store)+'店_'+zone+'_'+mmdd+(store==='信義'&&category==='紙袋'?'紙袋':'補貨')+'(共'+count+'件)');
+     output.push((store==='ATT'?'PA ATT':'PA'+store+'店')+'_'+zone+'_'+mmdd+(store==='信義'&&category==='紙袋'?'紙袋':'補貨')+'(共'+count+'件)');
     }
     const timetext=dayKey?String(lineDefs[store]?.[dayKey]?.time||'').replace(/^\([^)]+\)\s*/,'').trim():'';
-    output.push(md+'('+restockDayNames[day].slice(1,2)+')'+(timetext?' '+timetext:' （時間待確認）'));
     output.push('');
+    output.push(md+'('+restockDayNames[day].slice(1,2)+')'+(timetext||'（時間待確認）'));
+    output.push('-');
    }
   }
-  host.value=output.join('\n');
-  if(warn){warn.textContent='依已核對到貨日分組；請確認實際到貨時間。';warn.style.display='block'}
+  host.value=output.slice(0,-1).join('\n');
+  if(warn){warn.textContent='';warn.style.display='none'}
+  document.getElementById('lineDayWrap').style.display='none';
  }catch(err){
   host.value='';
   if(warn){warn.textContent='⚠ LINE 到貨資訊尚未能安全分組：'+err.message;warn.style.display='block'}
