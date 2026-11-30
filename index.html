@@ -89,22 +89,22 @@
 .help-dialog h3{font-size:16px;margin:0 0 8px}
 .help-dialog p{margin:0 0 16px;line-height:1.7;font-size:14px}
 .help-dialog button{float:right}
-</style></head><body><header><div><h1>趴走．效率UPUPUP</h1><small>本機計算・操作測試版 v0.8.18</small></div><span class="badge">⚠ 測試版｜真實資料請先去識別及確認公司授權</span></header><main>
+ .result-panel{border:1px solid #e4dcd4;border-radius:12px;overflow:hidden}.result-section+.result-section{border-top:1px solid #e8e1da}.result-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 20px;min-height:58px;font-size:15px}.result-heading b{font-weight:700}.result-content{padding:0 20px 20px}.result-content[hidden],.result-section[hidden],.result-footer[hidden]{display:none!important}.result-heading summary{cursor:pointer}.result-section summary{cursor:pointer;list-style:none}.result-section summary::-webkit-details-marker{display:none}.result-cue:before{content:'展開';font-size:13px;color:#756b64}.result-cue:after{content:'⌄';display:inline-block;margin-left:8px;border:1px solid #d4c6bb;border-radius:6px;padding:2px 7px;background:#f8f4ef}.result-section[open] .result-cue:before{content:'收合'}.result-section[open] .result-cue:after{content:'⌃'}.result-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.result-metric{background:#f8f6f3;border-radius:8px;padding:14px}.result-metric strong{display:block;font-size:25px;margin-top:5px;font-variant-numeric:tabular-nums}.result-downloads{margin:0}.result-line-toggle{border:0;padding:0;background:none;display:flex;align-items:center;gap:10px;text-align:left}.result-copy{font-size:13px}.result-arrow{color:#756b64}.result-footer{justify-content:space-between;margin:18px 0 0}.result-footer button{min-width:100px}#lineAll{width:100%;font-family:ui-monospace,monospace;font-size:13px;line-height:1.7;border:1px solid #e4dcd4;border-radius:8px;padding:12px;resize:vertical;background:#faf8f6;margin-top:12px}.restock-setting-state{display:inline-block;background:#efefef;color:#6b6662;font-size:11px;font-weight:500;padding:3px 8px;border-radius:5px;margin-left:8px}.result-verified{font-size:13px;margin:12px 0 0}@media(max-width:600px){.result-heading{padding:14px 12px;flex-wrap:wrap}.result-content{padding:0 12px 14px}.result-metric{padding:10px}.result-metric strong{font-size:21px}}
+</style></head><body><header><div><h1>趴走．效率UPUPUP</h1><small>本機計算・操作測試版 v0.8.19</small></div><span class="badge">⚠ 測試版｜真實資料請先去識別及確認公司授權</span></header><main>
 <div class="tabs"><button id="modeRestock" onclick="setMode('restock')">① 補貨</button><button id="modeNew" onclick="setMode('new')">② 新品</button><button onclick="setStep('settings')">⚙ 設定</button></div>
 <section id="home" class="card"><h2 id="modeTitle">選擇配貨作業</h2><div class="sub"><b>上傳請移除機密資訊，只留下貨號、檔期、品名、顏色、尺寸、現貨庫存與必要配貨數</b></div><div class="row"><button class="primary" onclick="sample()">使用模擬資料開始</button><button onclick="sampleAllStores()">全九店產檔驗收資料</button><button onclick="downloadTemplate()">下載 CSV 欄位範本</button></div></section>
 <section id="settings" class="card hide"><h2 id="settingsTitle">設定</h2><p class="sub">補貨與新品設定分開保存於目前瀏覽器，沒有同步至雲端。</p><div class="row" id="settingFields"></div><h3>配貨優先順序（最高到最低）</h3><div id="priority"></div><div class="row"><button class="primary" onclick="saveSettings()">儲存設定</button><button onclick="setStep('home')">返回</button></div></section>
 <section id="work" class="hide"><div class="card"><h2 id="workTitle">配貨預覽</h2><div class="row" id="workActions"><button onclick="setStep('home')">重新匯入</button><button onclick="allocate()">重新計算建議</button><button onclick="restore()">還原建議</button><button class="primary" onclick="approve()">套用</button></div><div id="newControls"></div><div id="summary" class="row"></div><div id="alerts"></div><div class="tablebox"><table><thead id="thead"></thead><tbody id="tbody"></tbody></table></div></div></section>
-<section id="result" class="card hide"><h2>配貨結果總覽</h2><h3>01｜配貨確認</h3><div id="resultSummary"></div><div id="zoneSummary" style="display:none"></div><div id="zoneEditor" style="margin:10px 0"></div><h3>02｜下載打單資料</h3><div class="row"><button onclick="setStep('work')">返回預覽</button><button onclick="downloadResult()">匯出配貨總覽 Excel</button><button class="primary" onclick="downloadTemplateBasedFiles()">下載全門市打單 Excel ZIP（測試）</button></div><div class="warn" style="padding:10px 12px"><b>匯入提醒</b>：上傳前請確認已移除公司機密資訊；正式打單前，請先確認匯出檔案正確。</div>
-<details style="margin:12px 0"><summary>打單公版設定</summary><div class="row" style="gap:10px"><label><b>首次設定／更換兩份公版（xlsx）</b> <input id="originalTemplates" type="file" accept=".xlsx" multiple onchange="inspectOriginalTemplates(event)"></label><button type="button" onclick="clearLocalTemplates()">清除範本</button></div>
-<div id="templateInfo" class="sub">正在檢查本機已保存的範本…</div></details>
-<div id="missing"></div>
-<div class="card" style="background:#faf7f3;margin-top:16px">
-<h3>03｜LINE 到貨資訊</h3>
-<p class="sub">依配貨結果彙整件數，可編輯後整份複製。</p>
-<div class="row" id="lineDayWrap"><label>到貨批次 <select id="lineBatch" onchange="onLineBatchChanged()"><option value="wed">週三</option><option value="thu">週四</option><option value="fri">週五</option><option value="sun">週日</option></select></label><label>到貨日期（可修改）<input id="lineDate" type="date" onchange="renderLineNotices()" style="width:160px"></label></div>
-<div class="row"><button class="primary" onclick="copyAllLine()">複製全部門市 LINE 資訊</button><button onclick="renderLineNotices()">依最新配貨重新整理</button></div>
-<textarea id="lineAll" rows="12" style="width:100%;font-family:ui-monospace,monospace;font-size:13px;line-height:1.7;border:1px solid #d8cbc0;border-radius:10px;padding:12px;resize:vertical"></textarea>
-<div id="lineWarning" class="sub" style="display:none"></div></div><div id="exportStatus" class="sub"></div></section>
+<section id="result" class="card hide"><h2>配貨結果總覽</h2><div class="result-panel">
+<details id="resultTemplates" class="result-section"><summary class="result-heading"><b>00｜打單公版設定</b><span class="result-cue"></span></summary><div class="result-content"><div class="row"><label><b>首次設定／更換兩份公版（xlsx）</b> <input id="originalTemplates" type="file" accept=".xlsx" multiple onchange="inspectOriginalTemplates(event)"></label><button type="button" onclick="clearLocalTemplates()">清除範本</button></div><div id="templateInfo" class="sub">正在檢查本機已保存的範本…</div></div></details>
+<div class="result-section"><div class="result-heading"><b>01｜配貨確認</b></div><div class="result-content"><div id="resultSummary"></div><div id="zoneSummary" style="display:none"></div><div id="zoneEditor"></div><div id="missing"></div></div></div>
+<div class="result-section"><div class="result-heading"><b>02｜打單資料下載</b></div><div class="result-content"><div class="row result-downloads"><button id="resultPreview" onclick="setStep('work')">返回預覽</button><button onclick="downloadResult()">匯出配貨總覽 Excel</button><button class="primary" onclick="downloadTemplateBasedFiles()">下載全門市打單 Excel ZIP（測試）</button></div><div id="exportStatus" class="sub"></div></div></div>
+<div class="result-section"><div class="result-heading"><button type="button" class="result-line-toggle" aria-expanded="false" onclick="toggleResultLine()"><b>03｜LINE 到貨資訊</b><span id="resultLineArrow" class="result-arrow">⌄</span></button><button class="result-copy" onclick="copyAllLine()">複製全部門市 LINE 資訊</button></div>
+<div id="resultLineBody" class="result-content" hidden><div class="row"><label>打單日期 <input id="resultOrderDate" type="date" readonly></label></div><div id="resultArrivalDates" class="sub"></div>
+<div id="lineDayWrap" hidden style="display:none!important"><select id="lineBatch"><option value="wed">週三</option><option value="thu">週四</option><option value="fri">週五</option><option value="sun">週日</option></select><input id="lineDate" type="date"></div>
+<textarea id="lineAll" rows="12" readonly aria-label="LINE 到貨資訊"></textarea><div id="lineWarning" class="sub" style="display:none"></div></div></div>
+<div id="restockBatchResult" class="result-section" hidden></div></div>
+<div id="resultFooter" class="row result-footer" hidden><button onclick="restockReturnHome()">返回</button><button class="primary" onclick="restockStartAdditional()" id="resultAdditional">＋ 追加補貨打單</button></div></section>
 <dialog id="contextHelpDialog" class="help-dialog" aria-labelledby="contextHelpTitle" aria-describedby="contextHelpText"><h3 id="contextHelpTitle"></h3><div id="contextHelpText"></div><button type="button" onclick="document.getElementById('contextHelpDialog').close()">關閉</button></dialog>
 <footer><div>此測試網站程式碼公開；請勿將公司內部 Excel、Google Sheets 憑證、密碼或真實營運資料寫入 GitHub 倉庫。檔案讀取與計算在瀏覽器端執行。</div></footer></main><script>
 const stores=['信義','西門','ATT','文心','南西','光復','民族','板橋','大隆'];
@@ -945,7 +945,7 @@ function displayDateAndTime(timeText){
  const day=weekdayZh[d.getDay()];
  const m=String(timeText||'').match(/^\([^)]+\)\s*(.*)$/);
  const t=(m?m[1]:timeText||'').trim();
- return md+'('+day+')'+(t&&t!=='（時間待確認）'?t:'（時間待確認）');
+ return md+'('+day+')'+(t&&t!=='（時間待確認）'?t:'');
 }
 renderLineNotices=function(){
  const host=document.getElementById('lineAll');if(!host)return;
@@ -3097,7 +3097,7 @@ renderLineNotices=function(){
     }
     const timetext=dayKey?String(lineDefs[store]?.[dayKey]?.time||'').replace(/^\([^)]+\)\s*/,'').trim():'';
     output.push('');
-    output.push(md+'('+restockDayNames[day].slice(1,2)+')'+(timetext||'（時間待確認）'));
+    output.push(md+'('+restockDayNames[day].slice(1,2)+')'+(timetext==='（時間待確認）'?'':timetext));
     output.push('-');
    }
   }
@@ -3903,7 +3903,7 @@ function restockReserve(r){
 }
 function restockSpecialMarkup(){
  const d=restockSpecialDraft;if(!d)return '';
- return '<section id="restockSpecialSection" class="restock-audit"><button type="button" class="restock-arrival-title" aria-expanded="'+restockSpecialExpanded+'" onclick="restockSpecialExpanded=!restockSpecialExpanded;guideRender()"><b>02｜特定商品庫存設定</b><span class="restock-collapse-cue">'+(restockSpecialExpanded?'收合':'展開')+'<span class="restock-collapse-arrow"><i class="'+(restockSpecialExpanded?'is-up':'is-down')+'"></i></span></span></button><p class="sub">'+(restockSpecialRules.length?'已設定 '+restockSpecialRules.length+' 個貨號／條碼':'尚未設定特定商品')+'</p>'+
+ return '<section id="restockSpecialSection" class="restock-audit"><button type="button" class="restock-arrival-title" aria-expanded="'+restockSpecialExpanded+'" onclick="restockSpecialExpanded=!restockSpecialExpanded;guideRender()"><b>02｜特定商品庫存設定 <span class="restock-setting-state">'+(restockSpecialRules.length?'已設定':'未設定')+'</span></b><span class="restock-collapse-cue">'+(restockSpecialExpanded?'收合':'展開')+'<span class="restock-collapse-arrow"><i class="'+(restockSpecialExpanded?'is-up':'is-down')+'"></i></span></span></button>'+
  (restockSpecialExpanded?'<p class="sub">僅適用本批；未設定商品沿用一般安全庫存。</p><label>貼上貨號（9 碼或 13 碼）<textarea id="restockSpecialCodes" rows="3" style="display:block;width:100%;margin:8px 0;padding:8px" oninput="restockSpecialDraft.codes=this.value">'+esc(d.codes)+'</textarea></label><div class="row"><label>計算方式 <select onchange="restockSpecialDraft.kind=this.value;guideRender()"><option value="count" '+(d.kind==='count'?'selected':'')+'>件數</option><option value="percent" '+(d.kind==='percent'?'selected':'')+'>庫存百分比</option></select></label><label>保留庫存 <input type="number" min="0" step="1" value="'+esc(d.value)+'" oninput="restockSpecialDraft.value=this.value"> '+(d.kind==='count'?'件':'%')+'</label><button onclick="restockAddSpecial()">＋ 新增設定</button></div>'+restockSpecialRules.map((x,i)=>'<div class="row" style="justify-content:space-between"><span>'+esc(x.code)+'｜保留 '+x.value+(x.kind==='count'?' 件':'%')+'</span><button onclick="restockSpecialRules.splice('+i+',1);guideRender()">移除</button></div>').join(''):'')+'</section>';
 }
 function restockAddSpecial(){
@@ -3970,5 +3970,37 @@ const batchBaseMode=setMode;
 setMode=function(m){restockResetSpecial();restockBatchNumber=1;restockBatchHistory=[];restockCurrentCompleted=false;restockExportSignature='';batchBaseMode(m)};
 const batchBaseApprove=approve;
 approve=function(){batchBaseApprove();if(step==='result')restockResultButtons()};
-(function(){const dlg=document.createElement('dialog');dlg.id='restockSpecialConfirm';dlg.className='help-dialog';dlg.innerHTML='<h3>特定商品庫存確認</h3><p><b>已經確定好特定商品庫存設定了ㄇ？</b></p><div class="row"><button onclick="restockSpecialConfirmBack()">返回設定</button><button class="primary" onclick="restockSpecialConfirmProceed()">確認，繼續</button></div>';document.body.appendChild(dlg);const host=document.createElement('div');host.id='restockBatchResult';host.className='box';host.hidden=true;document.getElementById('result').appendChild(host);if(mode==='restock')guideRender()})();
+(function(){const dlg=document.createElement('dialog');dlg.id='restockSpecialConfirm';dlg.className='help-dialog';dlg.innerHTML='<h3>特定商品庫存確認</h3><p><b>已經確定好特定商品庫存設定了ㄇ？</b></p><div class="row"><button onclick="restockSpecialConfirmBack()">返回設定</button><button class="primary" onclick="restockSpecialConfirmProceed()">確認，繼續</button></div>';document.body.appendChild(dlg);if(mode==='restock')guideRender()})();
+
+function toggleResultLine(){const body=document.getElementById('resultLineBody'),btn=document.querySelector('.result-line-toggle');body.hidden=!body.hidden;btn.setAttribute('aria-expanded',String(!body.hidden));document.getElementById('resultLineArrow').textContent=body.hidden?'⌄':'⌃'}
+function updateResultMetrics(){
+ const pending=rows.reduce((n,r)=>n+stores.filter((st,i)=>Number(r.qty[i]||0)>0&&!zoneForSKU(r,st).verified).length,0);
+ const total=rows.reduce((n,r)=>n+r.qty.reduce((a,b)=>a+Number(b||0),0),0);
+ document.getElementById('resultSummary').innerHTML='<div class="result-metrics">'+[['SKU',rows.length],['總件數',total],['待確認',pending]].map(([k,v])=>'<div class="result-metric"><span class="sub">'+k+'</span><strong>'+Number(v).toLocaleString('en-US')+'</strong></div>').join('')+'</div><p class="result-verified '+(pending?'error':'ok')+'">'+(pending?'⚠ 尚有分區待確認':'✓ 配貨數量及分區驗證通過')+'</p>';
+}
+const resultBreakdownBase=renderBreakdown;
+renderBreakdown=function(){resultBreakdownBase();if(step==='result')updateResultMetrics()};
+const resultLineBase=renderLineNotices;
+renderLineNotices=function(){
+ resultLineBase();
+ if(step!=='result')return;
+ const order=mode==='restock'?(restockArrivalConfig.orderDate||guided.date):currentPeriodISO();
+ document.getElementById('resultOrderDate').value=order;
+ const host=document.getElementById('lineAll');
+ host.value=host.value.replace(/[\t ]*（時間待確認）/g,'');
+ const dates=[...new Set(host.value.split('\n').filter(x=>/^\d{1,2}\/\d{1,2}\([日一二三四五六]\)/.test(x)).map(x=>x.match(/^\d{1,2}\/\d{1,2}\([日一二三四五六]\)/)[0]))];
+ document.getElementById('resultArrivalDates').textContent=dates.length?'本次到貨日｜'+dates.join('、'):'';
+};
+restockResultButtons=function(){
+ const host=document.getElementById('restockBatchResult'),footer=document.getElementById('resultFooter');
+ host.hidden=mode!=='restock'||allocationTestOnly;footer.hidden=host.hidden;
+ if(host.hidden)return;
+ const title=restockBatchNumber===1?'第一批打單':'第 '+String(restockBatchNumber).padStart(2,'0')+' 批打單';
+ host.innerHTML='<div class="result-heading"><b>04｜'+title+'</b>'+(restockCurrentCompleted?'<span class="ok">✓ 已完成</span>':'<button onclick="restockCompleteBatch()">確認</button>')+'</div>';
+ document.getElementById('resultAdditional').disabled=!restockCurrentCompleted;
+ document.getElementById('resultPreview').disabled=restockCurrentCompleted;
+};
+function restockReturnHome(){setStep('home');guideRender()}
+const resultApproveBase=approve;
+approve=function(){resultApproveBase();if(step==='result'){updateResultMetrics();document.getElementById('resultTemplates').open=false;document.getElementById('resultLineBody').hidden=true;document.querySelector('.result-line-toggle').setAttribute('aria-expanded','false');document.getElementById('resultLineArrow').textContent='⌄';restockResultButtons();renderLineNotices()}};
 </script></body></html>
