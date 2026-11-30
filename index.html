@@ -2339,7 +2339,7 @@ const restockAllowedWeekdays={
  南西:[4,5,0],光復:[3,5,0],民族:[4,5,0],板橋:[3,5,0],大隆:[4,5,0]
 };
 const restockArrivalConfig={expanded:false,auditExpanded:false,orderDate:'',arrivals:[],
- initialized:false,saved:false,overrides:{},dateChangeInternal:false,editingDay:1,weekly:{}};
+ initialized:false,saved:false,savedAt:'',storageError:'',overrides:{},dateChangeInternal:false,editingDay:1,weekly:{}};
 function restockLocalISO(date){
  return [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
 }
@@ -2363,28 +2363,42 @@ function restockApplyActiveDay(){
  const c=restockArrivalConfig,day=restockOrderWeekday();
  c.arrivals=[...(c.weekly[day]||[])];
 }
+const restockArrivalStorageKey='pazzo-restock-weekly-settings-v3';
+const restockBatchDateKey='pazzo-restock-current-order-date-v1';
+function restockSavedWeekdays(){
+ const raw=localStorage.getItem(restockArrivalStorageKey);
+ if(raw!==null){
+  const obj=JSON.parse(raw);
+  if(!obj||obj.version!==3||!restockValidWeekly(obj.weekly))
+   throw Error('儲存的到貨日設定格式不正確');
+  return {weekly:obj.weekly,savedAt:obj.savedAt||''};
+ }
+ // One-time migration of previously saved weekday settings.
+ const legacy=localStorage.getItem('pazzo-restock-weekly-v1');
+ if(legacy!==null){
+  const weekly=JSON.parse(legacy);
+  if(!restockValidWeekly(weekly))throw Error('舊版到貨日設定無法辨識');
+  return {weekly,savedAt:''};
+ }
+ return null;
+}
 function restockArrivalReset(){
  const c=restockArrivalConfig;
- let previous=null,weekly=null;
- try{
-  previous=JSON.parse(localStorage.getItem('pazzo-restock-arrival-v2')||'null');
-  weekly=JSON.parse(localStorage.getItem('pazzo-restock-weekly-v1')||'null');
- }catch(e){}
  const today=new Date(),day=today.getDay(),plus=day>=1&&day<=5?0:day===0?1:2;
  today.setDate(today.getDate()+plus);
- c.orderDate=restockLocalISO(today);
- c.weekly=restockWeeklyDefaults();
- if(restockValidWeekly(weekly)){
-  c.weekly=Object.fromEntries([1,2,3,4,5].map(d=>[d,[...new Set(weekly[d])]]));
-  c.saved=true;
- }else{
-  c.saved=false;
-  if(previous&&Array.isArray(previous.arrivals)&&/^\d{4}-\d{2}-\d{2}$/.test(previous.orderDate||'')){
-   const oldDay=restockIsoDay(previous.orderDate);
-   if(oldDay>=1&&oldDay<=5&&previous.arrivals.every(n=>Number.isInteger(n)&&n>=0&&n<=6))
-    c.weekly[oldDay]=[...new Set(previous.arrivals)];
-  }
- }
+ let batchDate=restockLocalISO(today),restored=null,storageError='';
+ try{
+  const storedDate=localStorage.getItem(restockBatchDateKey);
+  // Only re-use a saved order date when it is still today's batch.
+  // This prevents yesterday's batch silently becoming the next order.
+  if(storedDate===restockLocalISO(today))batchDate=storedDate;
+  restored=restockSavedWeekdays();
+ }catch(e){storageError='無法讀取已儲存的到貨日設定：'+e.message}
+ c.orderDate=batchDate;
+ c.weekly=restored?Object.fromEntries([1,2,3,4,5].map(d=>[d,[...new Set(restored.weekly[d])]])):restockWeeklyDefaults();
+ c.saved=!!restored&&!storageError;
+ c.savedAt=restored?.savedAt||'';
+ c.storageError=storageError;
  c.editingDay=restockIsoDay(c.orderDate);
  c.overrides={};c.expanded=false;c.auditExpanded=false;c.initialized=true;
  restockApplyActiveDay();
@@ -2426,16 +2440,27 @@ async function restockArrivalSave(){
  const c=restockArrivalConfig;
  if(!restockValidWeekly(c.weekly)){guideAlert('星期設定無效，請重新檢查');return}
  if(!c.weekly[restockOrderWeekday()].length){guideAlert('本次打單日請選擇至少一天到貨日');return}
+ const snapshot=Object.fromEntries([1,2,3,4,5].map(day=>[day,[...c.weekly[day]]]));
+ const savedAt=new Date().toISOString();
+ const record={version:3,weekly:snapshot,savedAt};
  try{
-  localStorage.setItem('pazzo-restock-weekly-v1',JSON.stringify(c.weekly));
-  localStorage.setItem('pazzo-restock-arrival-v2',JSON.stringify({
-   orderDate:c.orderDate,arrivals:c.weekly[restockOrderWeekday()]
-  }));
- }catch(e){c.saved=false;guideAlert('瀏覽器未允許保存設定，請確認儲存空間或隱私模式');guideRender();return}
- c.saved=true;
+  localStorage.setItem(restockArrivalStorageKey,JSON.stringify(record));
+  localStorage.setItem(restockBatchDateKey,c.orderDate);
+  // Verify readback before showing "已儲存".
+  const readback=restockSavedWeekdays();
+  if(!readback||JSON.stringify(readback.weekly)!==JSON.stringify(snapshot))
+   throw Error('寫入後讀回的到貨日設定不一致');
+ }catch(e){
+  c.saved=false;c.savedAt='';c.storageError='無法儲存到貨日設定：'+e.message;
+  guideAlert(c.storageError);guideRender();return;
+ }
+ c.saved=true;c.savedAt=savedAt;c.storageError='';
  restockApplyActiveDay();
  await guideConfirmDate();
- if(!guided.dateConfirmed)c.saved=false;
+ if(!guided.dateConfirmed){
+  c.storageError='設定已保存，但本次需求日期重新核對未完成';
+  guideAlert(c.storageError);
+ }
  guideRender();
 }
 function restockArrivalMarkup(){
@@ -2453,7 +2478,7 @@ function restockArrivalMarkup(){
   '</span><span class="restock-collapse-arrow" aria-hidden="true"><i class="'+(c.expanded?'is-up':'is-down')+'"></i></span></span></button>'+
   (c.expanded?'<div class="restock-arrival-field"><span>打單日（切換編輯，不會清除其他天設定）</span><div class="restock-arrival-buttons">'+orders+'</div></div>'+
    '<div class="restock-arrival-field"><span>到貨日（可複選）</span><div class="restock-arrival-buttons">'+arrivals+'</div></div>'+
-   '<div class="restock-arrival-actions"><button type="button" class="primary" onclick="restockArrivalSave()">儲存</button></div>':'')+
+   '<div class="restock-arrival-actions"><span class="'+(c.storageError?'warn':'sub')+'">'+(c.storageError?esc(c.storageError):(c.saved?'✓ 已儲存':'尚未儲存'))+'</span><button type="button" class="primary" onclick="restockArrivalSave()">儲存</button></div>':'')+
   '</section>';
 }
 /* Parse varying store tab names using the saved batch dates as disambiguation. */
