@@ -2353,7 +2353,7 @@ function restockArrivalReset(){
   config.orderDate=saved.orderDate;config.arrivals=[...new Set(saved.arrivals)];config.saved=true;
  }
  config.expanded=true;config.auditExpanded=false;config.initialized=true;
- guided.date=config.orderDate;guided.dateConfirmed=false;
+ guided.date=config.orderDate;guided.dateConfirmed=config.saved;
 }
 function restockArrivalDirty(){
  const config=restockArrivalConfig;config.saved=false;config.overrides={};
@@ -2637,6 +2637,51 @@ clearImportState=function(){restockArrivalOriginalClear();if(mode==='restock'){r
  document.body.appendChild(modal);
  if(mode==='restock'){restockArrivalReset();guideRender()}
 })();
+
+/* Arrival-specific LINE names and quantities, based on the same audited split as OMS. */
+const restockOriginalRenderLineNotices=renderLineNotices;
+renderLineNotices=function(){
+ if(mode!=='restock'||!rows.length||allocationTestOnly)return restockOriginalRenderLineNotices();
+ const host=document.getElementById('lineAll'),warn=document.getElementById('lineWarning');
+ if(!host)return;
+ try{
+  const summary=new Map();
+  for(const row of rows)for(const store of stores){
+   const qty=Number(row.qty[stores.indexOf(store)]||0);
+   if(!qty)continue;
+   const zone=zoneForSKU(row,store),total=Object.values(zone.values).reduce((a,b)=>a+Number(b||0),0);
+   if(!zone.verified||total!==qty)throw Error(store+' '+row.sku+' 分區尚未確認');
+   for(const part of restockVerifiedSplit(row,store,zone.values)){
+    const key=part.date+'|'+store+'|'+part.zone;
+    summary.set(key,(summary.get(key)||0)+part.qty);
+   }
+  }
+  const dateList=[...new Set([...summary.keys()].map(k=>k.split('|')[0]))].sort();
+  const output=[];
+  for(const date of dateList){
+   const day=restockIsoDay(date),dayKey=day===5?'fri':day===0?'sun':'';
+   const mmdd=date.slice(5).replace('-','');
+   const md=date.slice(5).replace('-','/');
+   output.push('【'+md+'（'+restockDayNames[day]+'）到貨】');
+   for(const store of stores){
+    const lines=[...summary].filter(([k,v])=>k.startsWith(date+'|'+store+'|')&&v>0);
+    if(!lines.length)continue;
+    for(const [key,count] of lines){
+     const zone=key.split('|')[2];
+     output.push('PA'+(store==='ATT'?' ATT':store)+'店_'+zone+'_'+mmdd+'補貨(共'+count+'件)');
+    }
+    const timetext=dayKey?String(lineDefs[store]?.[dayKey]?.time||'').replace(/^\([^)]+\)\s*/,'').trim():'';
+    output.push(md+'('+restockDayNames[day].slice(1,2)+')'+(timetext?' '+timetext:' （時間待確認）'));
+    output.push('');
+   }
+  }
+  host.value=output.join('\n');
+  if(warn){warn.textContent='依已核對到貨日分組；請確認實際到貨時間。';warn.style.display='block'}
+ }catch(err){
+  host.value='';
+  if(warn){warn.textContent='⚠ LINE 到貨資訊尚未能安全分組：'+err.message;warn.style.display='block'}
+ }
+};
 
 </script><script>
 /* v0.8.9 new arrival workbook: grouped horizontal store headers and SKU-level editing.
