@@ -2446,21 +2446,48 @@ function restockArrivalMarkup(){
    '<div class="restock-arrival-actions"><button type="button" class="primary" onclick="restockArrivalSave()">儲存</button></div>':'')+
   '</section>';
 }
-function restockParseTabDate(tabName){
- const txt=String(tabName||'').replace(/\s/g,'');
- const m=/(?:^|[^\d])(?:(20\d\d)[-/]?)?(\d\d)[-/]?(\d\d)(?!\d)/.exec(txt);
- if(!m)return '';
+/* Parse varying store tab names using the saved batch dates as disambiguation. */
+function restockTabDateCandidates(tabName){
+ const txt=String(tabName||'').replace(/[\s　「」]/g,'');
  const base=new Date(restockArrivalConfig.orderDate+'T12:00:00');
- const y=m[1]?Number(m[1]):base.getFullYear(),month=Number(m[2]),day=Number(m[3]);
- const dates=m[1]?[y]:[y-1,y,y+1];
- let closest='',distance=Infinity;
- for(const yr of dates){
-  const d=new Date(yr,month-1,day,12);
-  if(d.getMonth()!==month-1||d.getDate()!==day)continue;
-  const iso=restockLocalISO(d),diff=Math.abs((d-base)/86400000);
-  if(diff<distance){closest=iso;distance=diff}
+ const year=base.getFullYear(),found=new Set();
+ function add(y,m,d){
+  const date=new Date(y,m-1,d,12);
+  if(date.getFullYear()===y&&date.getMonth()===m-1&&date.getDate()===d)
+   found.add(restockLocalISO(date));
  }
- return closest;
+ // YYYYMMDD / YYYY-MM-DD / YYYY/MM/DD
+ const full=/(?<!\d)(20\d{2})[-/]?(\d{1,2})[-/](\d{1,2})(?!\d)|(?<!\d)(20\d{2})(\d{2})(\d{2})(?!\d)/g;
+ let match;
+ while((match=full.exec(txt)))add(Number(match[1]||match[4]),Number(match[2]||match[5]),Number(match[3]||match[6]));
+ // MMDD / MDD / date-separated formats; three digits may mean 12/3 OR 1/23.
+ const short=/(?<!\d)(\d{1,2})[-/](\d{1,2})(?!\d)|(?<!\d)(\d{3,4})(?!\d)/g;
+ while((match=short.exec(txt))){
+  const digits=match[3],dates=[];
+  if(digits){
+   if(digits.length===4)dates.push([Number(digits.slice(0,2)),Number(digits.slice(2))]);
+   else {
+    dates.push([Number(digits.slice(0,1)),Number(digits.slice(1))]);
+    dates.push([Number(digits.slice(0,2)),Number(digits.slice(2))]);
+   }
+  }else dates.push([Number(match[1]),Number(match[2])]);
+  for(const [m,d] of dates)for(const y of [year-1,year,year+1])add(y,m,d);
+ }
+ return [...found].sort();
+}
+function restockParseTabDate(tabName){
+ const candidates=restockTabDateCandidates(tabName).filter(restockDateInBatch);
+ const active=candidates.filter(restockDateAllowed);
+ if(active.length===1)return active[0];
+ // Never guess between multiple dates or silently accept outside saved arrival days.
+ return '';
+}
+function restockTabReason(name){
+ const dates=restockTabDateCandidates(name).filter(restockDateInBatch);
+ if(!dates.length)return '沒有辨識出本次打單後的有效日期';
+ const active=dates.filter(restockDateAllowed);
+ if(active.length>1)return '日期可對應多個本次到貨日，請人工確認';
+ return active.length===0?'分頁日期不在本次選擇的到貨日內':'';
 }
 function restockDateInBatch(date){
  if(!date)return false;
@@ -2592,30 +2619,39 @@ guideSetDate=function(value){
 const restockArrivalOriginalAutoChoose=guideAutoChoose;
 guideAutoChoose=async function(file){
  if(mode!=='restock'||file.kind!=='demand')return restockArrivalOriginalAutoChoose(file);
- file.arrivalParts=[];
- const base=new Date(restockArrivalConfig.orderDate+'T12:00:00');
- const candidates=file.book.tabs.map((tab,index)=>({tab,index,date:restockParseTabDate(tab.name)}))
-  .filter(c=>c.date&&restockDateInBatch(c.date)&&guideBrandMatch(c.tab.name,file.name));
- if(!candidates.length){
-  file.issue='未找到本次打單後 10 天內的補貨到貨日分頁';
-  file.selected='';file.entries=[];return;
- }
+ file.arrivalParts=[];file.arrivalReview=[];
+ const sheets=file.book.tabs.map((tab,index)=>({index,name:tab.name,
+  dates:restockTabDateCandidates(tab.name).filter(restockDateInBatch)}));
  const issues=[];
- for(const c of candidates){
+ for(const tab of sheets){
+  if(!tab.dates.length)continue; // Historic tabs outside this batch are irrelevant.
+  if(!guideBrandMatch(tab.name,file.name))continue;
+  const selected=tab.dates.filter(restockDateAllowed);
+  if(selected.length!==1){
+   file.arrivalReview.push({index:tab.index,name:tab.name,date:tab.dates.length===1?tab.dates[0]:'',
+    reason:restockTabReason(tab.name)});
+   continue;
+  }
+  const date=selected[0];
   try{
-   const entries=await guideReadSheet(file,c.index);
+   const entries=await guideReadSheet(file,tab.index);
    if(!entries.length)continue;
-   const storeSet=[...new Set(entries.map(r=>r.store))];
-   if(storeSet.length!==1){issues.push(c.tab.name+'：無法確認單一門市');continue}
-   const store=storeSet[0];
-   file.arrivalParts.push({index:c.index,name:c.tab.name,store,date:c.date,
-    entries:entries.map(row=>({...row,arrivalDate:c.date}))});
-  }catch(err){issues.push(c.tab.name+'：'+err.message)}
+   const storesOnTab=[...new Set(entries.map(r=>r.store))];
+   if(storesOnTab.length!==1){
+    file.arrivalReview.push({index:tab.index,name:tab.name,date,reason:'無法確認單一門市'});
+    continue;
+   }
+   file.arrivalParts.push({index:tab.index,name:tab.name,store:storesOnTab[0],date,
+    entries:entries.map(row=>({...row,arrivalDate:date}))});
+  }catch(err){
+   file.arrivalReview.push({index:tab.index,name:tab.name,date,reason:'需求讀取失敗：'+err.message});
+  }
  }
  file.entries=file.arrivalParts.flatMap(p=>p.entries);
  file.selected=file.arrivalParts.length>1?'arrival':file.arrivalParts.length?String(file.arrivalParts[0].index):'';
  file.autoSelected=!!file.arrivalParts.length;
- file.issue=issues.length?issues.join('；'):!file.entries.length?'無法辨識需求工作表':'';
+ file.issue=file.arrivalReview.length?'請在 03｜到貨日期核對確認 '+file.arrivalReview.length+' 個分頁':
+   !file.entries.length?'未找到符合本次到貨日的有效 PAZZO 補貨分頁':'';
 };
 const restockArrivalOriginalGuideFileMarkup=guideFileMarkup;
 guideFileMarkup=function(kind){
