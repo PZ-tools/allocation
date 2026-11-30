@@ -2496,7 +2496,9 @@ function restockDateInBatch(date){
  return delta>=0&&delta<=10;
 }
 function restockDateAllowed(date){
- return !!date&&restockArrivalConfig.arrivals.includes(restockIsoDay(date))&&restockDateInBatch(date);
+ // A selected weekday means its NEXT occurrence after this exact order date.
+ // Never include the same weekday in a later week of the 10-day scan.
+ return !!date&&restockArrivalConfig.arrivals.some(day=>restockArrivalISO(day)===date);
 }
 function restockStoreForPart(part){
  const names=[...new Set(part.entries.map(r=>r.store).filter(Boolean))];
