@@ -2509,7 +2509,7 @@ function restockPartCurrentDate(file,part){
 function restockAuditRows(){
  const results=[];
  for(const file of importState.demand){
-  if(!file.arrivalParts?.length){
+  if(!file.arrivalParts?.length&&!(file.arrivalReview||[]).some(r=>!r.resolved)){
    results.push({file,part:null,store:'',date:'',status:'issue',reason:file.issue||'尚未辨識到貨日期'});
    continue;
   }
