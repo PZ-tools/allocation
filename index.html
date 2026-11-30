@@ -92,7 +92,7 @@
  .result-panel{border:1px solid #e4dcd4;border-radius:12px;overflow:hidden}.result-section+.result-section{border-top:1px solid #e8e1da}.result-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 20px;min-height:58px;font-size:15px}.result-heading b{font-weight:700}.result-content{padding:0 20px 20px}.result-content[hidden],.result-section[hidden],.result-footer[hidden]{display:none!important}.result-heading summary{cursor:pointer}.result-section summary{cursor:pointer;list-style:none}.result-section summary::-webkit-details-marker{display:none}.result-cue:before{content:'展開';font-size:13px;color:#756b64}.result-cue:after{content:'⌄';display:inline-block;margin-left:8px;border:1px solid #d4c6bb;border-radius:6px;padding:2px 7px;background:#f8f4ef}.result-section[open] .result-cue:before{content:'收合'}.result-section[open] .result-cue:after{content:'⌃'}.result-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.result-metric{background:#f8f6f3;border-radius:8px;padding:14px}.result-metric strong{display:block;font-size:25px;margin-top:5px;font-variant-numeric:tabular-nums}.result-downloads{margin:0}.result-line-toggle{border:0;padding:0;background:none;display:flex;align-items:center;gap:10px;text-align:left}.result-copy{font-size:13px}.result-arrow{color:#756b64}.result-footer{justify-content:space-between;margin:18px 0 0}.result-footer button{min-width:100px}#lineAll{width:100%;font-family:ui-monospace,monospace;font-size:13px;line-height:1.7;border:1px solid #e4dcd4;border-radius:8px;padding:12px;resize:vertical;background:#faf8f6;margin-top:12px}.restock-setting-state{display:inline-block;background:#efefef;color:#6b6662;font-size:11px;font-weight:500;padding:3px 8px;border-radius:5px;margin-left:8px}.result-verified{font-size:13px;margin:12px 0 0}@media(max-width:600px){.result-heading{padding:14px 12px;flex-wrap:wrap}.result-content{padding:0 12px 14px}.result-metric{padding:10px}.result-metric strong{font-size:21px}}
 .guide-upload.restock-stock-upload{min-height:164px;padding:26px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#faf8f6;border:2px dashed #d8cbc0;font-weight:600;cursor:pointer}.restock-stock-upload:before{content:'📄';font-size:30px;line-height:1}.restock-stock-upload input{margin:0;width:min(100%,430px);padding:12px;cursor:pointer}
 .result-line-actions{display:flex;align-items:center;justify-content:flex-end;gap:14px;margin-left:auto;flex-wrap:wrap}.result-line-toggle{display:inline-flex;align-items:center;gap:7px;color:#655b53;font-size:13px;font-weight:500;white-space:nowrap}.result-line-toggle:focus-visible{outline:2px solid #82684f;outline-offset:3px}.result-template-label:before{content:'展開'}#resultTemplates[open] .result-template-label:before{content:'收合'}.restock-collapse-arrow .result-template-chevron{transform:translateY(-2px) rotate(45deg)}#resultTemplates[open] .result-template-chevron{transform:translateY(2px) rotate(225deg)}
-</style></head><body><header><div><h1>趴走．效率UPUPUP</h1><small>本機計算・操作測試版 v0.8.22</small></div><span class="badge">⚠ 測試版｜真實資料請先去識別及確認公司授權</span></header><main>
+</style></head><body><header><div><h1>趴走．效率UPUPUP</h1><small>本機計算・操作測試版 v0.8.23</small></div><span class="badge">⚠ 測試版｜真實資料請先去識別及確認公司授權</span></header><main>
 <div class="tabs"><button id="modeRestock" onclick="setMode('restock')">① 補貨</button><button id="modeNew" onclick="setMode('new')">② 新品</button><button onclick="setStep('settings')">⚙ 設定</button></div>
 <section id="home" class="card"><h2 id="modeTitle">選擇配貨作業</h2><div class="sub"><b>上傳請移除機密資訊，只留下貨號、檔期、品名、顏色、尺寸、現貨庫存與必要配貨數</b></div><div class="row"><button class="primary" onclick="sample()">使用模擬資料開始</button><button onclick="sampleAllStores()">全九店產檔驗收資料</button><button onclick="downloadTemplate()">下載 CSV 欄位範本</button></div></section>
 <section id="settings" class="card hide"><h2 id="settingsTitle">設定</h2><p class="sub">補貨與新品設定分開保存於目前瀏覽器，沒有同步至雲端。</p><div class="row" id="settingFields"></div><h3>配貨優先順序（最高到最低）</h3><div id="priority"></div><div class="row"><button class="primary" onclick="saveSettings()">儲存設定</button><button onclick="setStep('home')">返回</button></div></section>
@@ -102,7 +102,7 @@
 <div class="result-section"><div class="result-heading"><b>01｜配貨確認</b></div><div class="result-content"><div id="resultSummary"></div><div id="zoneSummary" style="display:none"></div><div id="zoneEditor"></div><div id="missing"></div></div></div>
 <div class="result-section"><div class="result-heading"><b>02｜打單資料下載</b></div><div class="result-content"><div class="row result-downloads"><button id="resultPreview" onclick="setStep('work')">返回預覽</button><button onclick="downloadResult()">匯出配貨總覽 Excel</button><button class="primary" onclick="downloadTemplateBasedFiles()">下載全門市打單 Excel ZIP</button></div><div id="exportStatus" class="sub"></div></div></div>
 <div class="result-section"><div class="result-heading"><b>03｜LINE 到貨資訊</b><div class="result-line-actions"><button class="result-copy" onclick="copyAllLine()">複製全部門市 LINE 資訊</button><button type="button" class="result-line-toggle restock-collapse-cue" aria-expanded="false" aria-controls="resultLineBody" onclick="toggleResultLine()"><span id="resultLineLabel">展開</span><span class="restock-collapse-arrow"><i id="resultLineArrow" class="is-down"></i></span></button></div></div>
-<div id="resultLineBody" class="result-content" hidden><div class="row"><label>打單日期 <input id="resultOrderDate" type="date" readonly></label></div><div id="resultArrivalDates" class="sub"></div>
+<div id="resultLineBody" class="result-content" hidden><div class="row"><span>打單日期　<b id="resultOrderDate"></b></span></div><div id="resultArrivalDates" class="sub"></div>
 <div id="lineDayWrap" hidden style="display:none!important"><select id="lineBatch"><option value="wed">週三</option><option value="thu">週四</option><option value="fri">週五</option><option value="sun">週日</option></select><input id="lineDate" type="date"></div>
 <textarea id="lineAll" rows="12" readonly aria-label="LINE 到貨資訊"></textarea><div id="lineWarning" class="sub" style="display:none"></div></div></div>
 <div id="restockBatchResult" class="result-section" hidden></div></div>
@@ -929,6 +929,7 @@ function initBatchUI(){
  selector.value=mode==='new'?'sun':'fri';
 }
 function setupArrivalSelector(){
+ if(mode==='restock'){document.getElementById('lineDayWrap').hidden=true;renderLineNotices();return}
  document.getElementById('lineDayWrap').style.display='flex';
  initBatchUI();
  document.getElementById('lineDate').value=nextBatchISO(document.getElementById('lineBatch').value);
@@ -1031,7 +1032,8 @@ saveSettings=function(){
  localStorage.setItem('pz-test-settings',JSON.stringify(saved));
 };
 cap=function(r){return mode==='new'?Math.floor(r.stock/2):Math.max(0,r.stock-Number(saved.restock.safe||0))};
-function exportDateISO(){return mode==='restock'?(restockArrivalConfig.orderDate||localToday()):currentPeriodISO()}
+function restockConfirmedOrderDate(){const date=restockArrivalConfig.orderDate;if(!validISO(date)||date!==guided.date)throw Error("打單日期與前置設定不一致");return date}
+function exportDateISO(){return mode==='restock'?restockConfirmedOrderDate():currentPeriodISO()}
 function exportDateYMD(){return exportDateISO().replace(/-/g,'')}
 function exportDateMD(){return exportDateYMD().slice(4)}
 const originalDownloadResultGogo=downloadResult;
@@ -1192,7 +1194,8 @@ downloadTemplateBasedFiles=async function(){
    if(verified.some((x,i)=>x!==rec[i].sku))throw Error(store+' '+zone+' SKU 核對失敗，停止下載');
    const batchSuffix=shortDate;
    const kind=mode==='restock'&&store==='信義'&&category==='紙袋'?'紙袋':modeName;
-   const stem=(store==='ATT'?'PA ATT':'PA'+store+'店')+'_'+zone+'_'+batchSuffix+kind;
+   if(mode==='restock'&&!allocationTestOnly&&!restockDateAllowed(arrivalDate))throw Error(store+' 到貨日期與前置設定不一致');
+   const stem=orderFileStem(store,zone,batchSuffix,kind);
    const filename=uniqueFlatOrderName(stem,flatNames,mode==='restock'?restockBatchNumber:1);
    files.push({name:filename,blob,count,store,zone,arrivalDate,kind,skus:rec.length});
   }
@@ -3079,32 +3082,36 @@ renderLineNotices=function(){
    const zone=zoneForSKU(row,store),total=Object.values(zone.values).reduce((a,b)=>a+Number(b||0),0);
    if(!zone.verified||total!==qty)throw Error(store+' '+row.sku+' 分區尚未確認');
    for(const part of restockVerifiedSplit(row,store,zone.values)){
+    if(!restockDateAllowed(part.date))throw Error(store+' 到貨日與前置設定不一致');
     const key=part.date+'|'+store+'|'+part.zone+'|'+(xinyiRestockPaperBag(store,row.name)?'紙袋':'補貨');
     summary.set(key,(summary.get(key)||0)+part.qty);
    }
   }
   const dateList=[...new Set([...summary.keys()].map(k=>k.split('|')[0]))].sort();
-  const output=[];
+  const output=[],names=new Map(),used=new Set();
+  const mmdd=restockConfirmedOrderDate().slice(5).replace('-','');
+  for(const key of [...summary.keys()].sort((a,b)=>{const [ad,as,az,ac]=a.split('|'),[bd,bs,bz,bc]=b.split('|');return [as,ad,az,ac].join('|').localeCompare([bs,bd,bz,bc].join('|'))})){
+   const [date,store,zone,category]=key.split('|');
+   names.set(key,uniqueFlatOrderName(orderFileStem(store,zone,mmdd,category),used,restockBatchNumber).replace(/\.xlsx$/,''));
+  }
   for(const store of stores)for(const date of dateList){
    const day=restockIsoDay(date),dayKey=day===5?'fri':day===0?'sun':'';
-   const mmdd=(restockArrivalConfig.orderDate||localToday()).slice(5).replace('-','');
+   const mmdd=restockConfirmedOrderDate().slice(5).replace('-','');
    const md=Number(date.slice(5,7))+'/'+Number(date.slice(8));
    {
     const lines=[...summary].filter(([k,v])=>k.startsWith(date+'|'+store+'|')&&v>0);
     if(!lines.length)continue;
-    if(store==='信義')lines.sort(([a],[b])=>Number(b.split('|')[3]==='紙袋')-Number(a.split('|')[3]==='紙袋'));
+    lines.sort(([a],[b])=>{const az=a.split('|'),bz=b.split('|');return (store==='信義'?Number(bz[3]==='紙袋')-Number(az[3]==='紙袋'):0)||az[2].localeCompare(bz[2]);});
     for(const [key,count] of lines){
-     const [, ,zone,category]=key.split('|');
-     output.push((store==='ATT'?'PA ATT':'PA'+store+'店')+'_'+zone+'_'+mmdd+(store==='信義'&&category==='紙袋'?'紙袋':'補貨')+'(共'+count+'件)');
-     if(store==='信義')output.push('1225-');
+     output.push(names.get(key)+'(共'+count+'件)');
+     output.push(store==='信義'?'1225-':'');
     }
     const timetext=dayKey?String(lineDefs[store]?.[dayKey]?.time||'').replace(/^\([^)]+\)\s*/,'').trim():'';
-    if(store!=='信義')output.push('');
     output.push(md+'('+restockDayNames[day].slice(1,2)+')'+(timetext==='（時間待確認）'?'':timetext));
-    output.push('-');
+    output.push('','-','');
    }
   }
-  host.value=output.slice(0,-1).join('\n');
+  host.value=output.slice(0,-3).join('\n');
   if(warn){warn.textContent='';warn.style.display='none'}
   document.getElementById('lineDayWrap').style.display='none';
  }catch(err){
@@ -3953,13 +3960,13 @@ function restockResultButtons(){
 }
 var restockCurrentLine='';
 function restockCombineLine(text,history){
- const all=[...history.map(x=>x.line),text].filter(Boolean),blocks=all.flatMap(x=>x.split('\n-\n')),groups=new Map();
+ const all=[...history.map(x=>x.line),text].filter(Boolean),blocks=all.flatMap(x=>x.split(/\n+\-\n+/)),groups=new Map();
  for(const b of blocks){const first=b.split('\n')[0],store=stores.find(st=>first.startsWith(st==='ATT'?'PA ATT_':'PA'+st+'店_'))||'';if(!groups.has(store))groups.set(store,[]);groups.get(store).push(b)}
- return [...stores,''].flatMap(st=>groups.get(st)||[]).join('\n-\n');
+ return [...stores,''].flatMap(st=>groups.get(st)||[]).join('\n\n-\n\n');
 }
 const batchBaseLine=renderLineNotices;
 renderLineNotices=function(){batchBaseLine();if(mode!=='restock'||allocationTestOnly)return;const host=document.getElementById('lineAll');if(!host)return;restockCurrentLine=host.value;if(!host.value)return;if(restockBatchNumber>1){
- const lines=host.value.split('\n').map(x=>x.startsWith('PA')?x.replace(/\(共/, '_'+restockBatchNumber+'(共'):x).join('\n');restockCurrentLine=lines;
+ const lines=host.value;restockCurrentLine=lines;
  host.value=restockCombineLine(lines,restockBatchHistory.filter(x=>x.number<restockBatchNumber));
 }};
 const batchBaseRender=guideRender;
@@ -3981,6 +3988,7 @@ const batchBaseApprove=approve;
 approve=function(){batchBaseApprove();if(step==='result')restockResultButtons()};
 (function(){const dlg=document.createElement('dialog');dlg.id='restockSpecialConfirm';dlg.className='help-dialog';dlg.innerHTML='<h3>特定商品庫存確認</h3><p><b>已經確定好特定商品庫存設定了ㄇ？</b></p><div class="row"><button onclick="restockSpecialConfirmBack()">返回設定</button><button class="primary" onclick="restockSpecialConfirmProceed()">確認，繼續</button></div>';document.body.appendChild(dlg);if(mode==='restock')guideRender()})();
 
+function orderFileStem(store,zone,mmdd,kind){return (store==='ATT'?'PA ATT':'PA'+store+'店')+'_'+zone+'_'+mmdd+kind}
 function uniqueFlatOrderName(stem,used,batch=1){
  const base=stem+(batch>1?'_'+batch:'');
  let name=base+'.xlsx',n=2;
@@ -4000,11 +4008,14 @@ renderLineNotices=function(){
  resultLineBase();
  if(step!=='result')return;
  const order=mode==='restock'?(restockArrivalConfig.orderDate||guided.date):currentPeriodISO();
- document.getElementById('resultOrderDate').value=order;
+ const d=new Date(order+'T12:00:00');
+ document.getElementById('resultOrderDate').textContent=order.replace(/-/g,'/')+'（'+weekdayZh[d.getDay()]+'）';
+ document.getElementById('lineDayWrap').hidden=true;document.getElementById('lineDayWrap').style.setProperty('display','none','important');
  const host=document.getElementById('lineAll');
  host.value=host.value.replace(/[\t ]*（時間待確認）/g,'');
  const dates=[...new Set(host.value.split('\n').filter(x=>/^\d{1,2}\/\d{1,2}\([日一二三四五六]\)/.test(x)).map(x=>x.match(/^\d{1,2}\/\d{1,2}\([日一二三四五六]\)/)[0]))];
- document.getElementById('resultArrivalDates').textContent=dates.length?'本次到貨日｜'+dates.join('、'):'';
+ const configured=mode==='restock'?restockArrivalConfig.arrivals.map(restockArrivalISO).sort().map(x=>Number(x.slice(5,7))+'/'+Number(x.slice(8))+'('+weekdayZh[restockIsoDay(x)]+')'):dates;
+ document.getElementById('resultArrivalDates').textContent=configured.length?'本次到貨日｜'+configured.join('、'):'';
 };
 restockResultButtons=function(){
  const host=document.getElementById('restockBatchResult'),footer=document.getElementById('resultFooter');
