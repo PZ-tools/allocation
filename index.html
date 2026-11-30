@@ -92,7 +92,7 @@
  .result-panel{border:1px solid #e4dcd4;border-radius:12px;overflow:hidden}.result-section+.result-section{border-top:1px solid #e8e1da}.result-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 20px;min-height:58px;font-size:15px}.result-heading b{font-weight:700}.result-content{padding:0 20px 20px}.result-content[hidden],.result-section[hidden],.result-footer[hidden]{display:none!important}.result-heading summary{cursor:pointer}.result-section summary{cursor:pointer;list-style:none}.result-section summary::-webkit-details-marker{display:none}.result-cue:before{content:'展開';font-size:13px;color:#756b64}.result-cue:after{content:'⌄';display:inline-block;margin-left:8px;border:1px solid #d4c6bb;border-radius:6px;padding:2px 7px;background:#f8f4ef}.result-section[open] .result-cue:before{content:'收合'}.result-section[open] .result-cue:after{content:'⌃'}.result-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.result-metric{background:#f8f6f3;border-radius:8px;padding:14px}.result-metric strong{display:block;font-size:25px;margin-top:5px;font-variant-numeric:tabular-nums}.result-downloads{margin:0}.result-line-toggle{border:0;padding:0;background:none;display:flex;align-items:center;gap:10px;text-align:left}.result-copy{font-size:13px}.result-arrow{color:#756b64}.result-footer{justify-content:space-between;margin:18px 0 0}.result-footer button{min-width:100px}#lineAll{width:100%;font-family:ui-monospace,monospace;font-size:13px;line-height:1.7;border:1px solid #e4dcd4;border-radius:8px;padding:12px;resize:vertical;background:#faf8f6;margin-top:12px}.restock-setting-state{display:inline-block;background:#efefef;color:#6b6662;font-size:11px;font-weight:500;padding:3px 8px;border-radius:5px;margin-left:8px}.result-verified{font-size:13px;margin:12px 0 0}@media(max-width:600px){.result-heading{padding:14px 12px;flex-wrap:wrap}.result-content{padding:0 12px 14px}.result-metric{padding:10px}.result-metric strong{font-size:21px}}
 .guide-upload.restock-stock-upload{min-height:164px;padding:26px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#faf8f6;border:2px dashed #d8cbc0;font-weight:600;cursor:pointer}.restock-stock-upload:before{content:'📄';font-size:30px;line-height:1}.restock-stock-upload input{margin:0;width:min(100%,430px);padding:12px;cursor:pointer}
 .result-line-actions{display:flex;align-items:center;justify-content:flex-end;gap:14px;margin-left:auto;flex-wrap:wrap}.result-line-toggle{display:inline-flex;align-items:center;gap:7px;color:#655b53;font-size:13px;font-weight:500;white-space:nowrap}.result-line-toggle:focus-visible{outline:2px solid #82684f;outline-offset:3px}.result-template-label:before{content:'展開'}#resultTemplates[open] .result-template-label:before{content:'收合'}.restock-collapse-arrow .result-template-chevron{transform:translateY(-2px) rotate(45deg)}#resultTemplates[open] .result-template-chevron{transform:translateY(2px) rotate(225deg)}
-</style></head><body><header><div><h1>趴走．效率UPUPUP</h1><small>本機計算・操作測試版 v0.8.31</small></div><span class="badge">⚠ 測試版｜真實資料請先去識別及確認公司授權</span></header><main>
+</style></head><body><header><div><h1>趴走．效率UPUPUP</h1><small>本機計算・操作測試版 v0.8.32</small></div><span class="badge">⚠ 測試版｜真實資料請先去識別及確認公司授權</span></header><main>
 <div class="tabs"><button id="modeRestock" onclick="setMode('restock')">① 補貨</button><button id="modeNew" onclick="setMode('new')">② 新品</button><button onclick="setStep('settings')">⚙ 設定</button></div>
 <section id="home" class="card"><h2 id="modeTitle">選擇配貨作業</h2><div class="sub"><b>上傳請移除機密資訊，只留下貨號、檔期、品名、顏色、尺寸、現貨庫存與必要配貨數</b></div><div class="row"><button class="primary" onclick="sample()">使用模擬資料開始</button><button onclick="sampleAllStores()">全九店產檔驗收資料</button><button onclick="downloadTemplate()">下載 CSV 欄位範本</button></div></section>
 <section id="settings" class="card hide"><h2 id="settingsTitle">設定</h2><p class="sub">補貨與新品設定分開保存於目前瀏覽器，沒有同步至雲端。</p><div class="row" id="settingFields"></div><h3>配貨優先順序（最高到最低）</h3><div id="priority"></div><div class="row"><button class="primary" onclick="saveSettings()">儲存設定</button><button onclick="setStep('home')">返回</button></div></section>
@@ -104,7 +104,7 @@
 <div class="result-section"><div class="result-heading"><b>03｜LINE 到貨資訊</b><div class="result-line-actions"><button class="result-copy" onclick="copyAllLine()">複製全部門市 LINE 資訊</button><button type="button" class="result-line-toggle restock-collapse-cue" aria-expanded="false" aria-controls="resultLineBody" onclick="toggleResultLine()"><span id="resultLineLabel">展開</span><span class="restock-collapse-arrow"><i id="resultLineArrow" class="is-down"></i></span></button></div></div>
 <div id="resultLineBody" class="result-content" hidden><div class="row"><span>打單日期　<b id="resultOrderDate"></b></span></div><div id="resultArrivalDates" class="sub"></div>
 <div id="lineDayWrap" hidden style="display:none!important"><select id="lineBatch"><option value="wed">週三</option><option value="thu">週四</option><option value="fri">週五</option><option value="sun">週日</option></select><input id="lineDate" type="date"></div>
-<div id="restockLineEditTools" class="row" hidden style="justify-content:flex-end;margin:12px 0 0"><span id="restockLineEditStatus" class="sub" style="margin-right:auto"></span><button type="button" id="restockLineRestore" onclick="restockRestoreLine()">恢復公版</button><button type="button" id="restockLineCancel" onclick="restockCancelLineEdit()" hidden>取消</button><button type="button" id="restockLineEdit" onclick="restockToggleLineEdit()">編輯內容</button></div><textarea id="lineAll" rows="12" readonly aria-label="LINE 到貨資訊"></textarea><div id="lineWarning" class="sub" style="display:none"></div></div></div>
+<div id="restockLineEditTools" class="row" hidden style="justify-content:flex-end;margin:12px 0 0"><span id="restockLineEditStatus" class="sub" style="margin-right:auto"></span><button type="button" id="restockLineRestore" onclick="restockRestoreLine()">恢復公版</button><button type="button" id="restockLineCancel" onclick="restockCancelLineEdit()" hidden>取消</button><button type="button" id="restockLineEdit" onclick="restockToggleLineEdit()">調整到貨資訊</button></div><div id="restockLineReplaceTools" hidden style="padding:12px;background:#f8f6f3;border:1px solid #e4dcd4;border-radius:8px;margin:10px 0"><div class="row"><label><input type="radio" name="restockLineScope" value="current" checked onchange="restockChangeLineScope(this.value)"> 本批全部門市</label><label><input type="radio" name="restockLineScope" value="all" onchange="restockChangeLineScope(this.value)"> 所有批次</label></div><div class="row" style="margin-top:8px;flex-wrap:wrap"><label>原始文字 <input id="restockLineFind" type="text" value="補貨"></label><label>替換為 <input id="restockLineReplacement" type="text" placeholder="例如：蒙奇奇追加"></label><button type="button" onclick="restockReplaceLineText()">全部替換</button></div><div id="restockLineReplaceStatus" class="sub" aria-live="polite"></div></div><textarea id="lineAll" rows="12" readonly aria-label="LINE 到貨資訊"></textarea><div id="lineWarning" class="sub" style="display:none"></div></div></div>
 <div id="restockBatchResult" class="result-section" hidden></div></div>
 <div id="resultFooter" class="row result-footer" hidden><button onclick="restockReturnHome()">返回</button><button class="primary" onclick="restockStartAdditional()" id="resultAdditional">＋ 追加補貨打單</button></div></section>
 <dialog id="contextHelpDialog" class="help-dialog" aria-labelledby="contextHelpTitle" aria-describedby="contextHelpText"><h3 id="contextHelpTitle"></h3><div id="contextHelpText"></div><button type="button" onclick="document.getElementById('contextHelpDialog').close()">關閉</button></dialog>
@@ -3993,7 +3993,7 @@ function restockRememberExport(){
   renderLineNotices();
   const history=restockLoadHistory(),existing=history.find(x=>x.number===restockBatchNumber);
   if(existing?.confirmed===true||(existing&&existing.confirmed===undefined))return;
-  const item={number:restockBatchNumber,line:restockCurrentLine||'',count:rows.reduce((n,r)=>n+r.qty.reduce((a,b)=>a+b,0),0),confirmed:false,exported:true};
+  const item={number:restockBatchNumber,line:restockCurrentLine||'',lineOriginal:existing?.lineOriginal??restockLineDefault,count:rows.reduce((n,r)=>n+r.qty.reduce((a,b)=>a+b,0),0),confirmed:false,exported:true};
   restockSaveHistory([...history.filter(x=>x.number!==item.number),item].sort((a,b)=>a.number-b.number));
  }catch(e){alert('Excel 已下載，但批次紀錄未能保存：'+e.message)}
 }
@@ -4003,7 +4003,7 @@ function restockCompleteBatch(){
  if(!confirm('確認本批已完成 OMS 打單？'))return;
  const line=document.getElementById('lineAll').value;if(!line.trim()){alert('請先完成 LINE 到貨資訊');return}
  const history=restockLoadHistory();
- const item={number:restockBatchNumber,line:restockCurrentLine||line,count:rows.reduce((n,r)=>n+r.qty.reduce((a,b)=>a+b,0),0),confirmed:true,exported:true};
+ const item={number:restockBatchNumber,line:restockCurrentLine||line,lineOriginal:history.find(x=>x.number===restockBatchNumber)?.lineOriginal??restockLineDefault,count:rows.reduce((n,r)=>n+r.qty.reduce((a,b)=>a+b,0),0),confirmed:true,exported:true};
  try{restockSaveHistory([...history.filter(x=>x.number!==item.number),item].sort((a,b)=>a.number-b.number))}catch(e){alert('批次保存失敗：'+e.message);return}
  restockCurrentCompleted=true;restockResultButtons();renderLineNotices();
 }
@@ -4017,7 +4017,7 @@ function restockStartAdditional(){
   if(currentExported&&!existing){restockRememberExport();history=restockLoadHistory()}
   const hasCurrent=history.some(x=>x.number===restockBatchNumber);
   if(!hasCurrent&&(!history.length||rows.length||restockBatchNumber>1)){
-   const item={number:restockBatchNumber,line:restockLineCustomMatches()?restockCurrentLine:'',count:null,confirmed:false,exported:false};
+   const item={number:restockBatchNumber,line:restockLineCustomMatches()?restockCurrentLine:'',lineOriginal:restockLineDefault,count:null,confirmed:false,exported:false};
    history=restockSaveHistory([...history,item].sort((a,b)=>a.number-b.number));
   }
  }catch(e){alert('批次保存失敗：'+e.message);return}
@@ -4072,45 +4072,73 @@ function updateResultMetrics(){
 }
 const resultBreakdownBase=renderBreakdown;
 renderBreakdown=function(){resultBreakdownBase();if(step==='result')updateResultMetrics()};
-var restockLineEditing=false,restockLineCustom=null,restockLineDefault='';
-function restockResetLineEdit(){restockLineEditing=false;restockLineCustom=null;restockLineDefault=''}
+var restockLineEditing=false,restockLineCustom=null,restockLineDefault='',restockLineScope='current',restockLineDraftHistory=[],restockLineAllBase='';
+function restockResetLineEdit(){restockLineEditing=false;restockLineCustom=null;restockLineDefault='';restockLineScope='current';restockLineDraftHistory=[];restockLineAllBase=''}
 function restockLineCustomMatches(){return restockLineCustom&&restockLineCustom.signature===restockSignature()&&restockLineCustom.original===restockLineDefault}
 function restockLineEditUI(){
- const tools=document.getElementById('restockLineEditTools'),host=document.getElementById('lineAll');
+ const tools=document.getElementById('restockLineEditTools'),host=document.getElementById('lineAll'),panel=document.getElementById('restockLineReplaceTools');
  const active=mode==='restock'&&!allocationTestOnly&&!!restockLineDefault;
  if(!active)restockLineEditing=false;
- tools.hidden=!active;tools.style.display=active?'flex':'none';host.readOnly=!restockLineEditing;
- document.getElementById('restockLineEdit').textContent=restockLineEditing?'儲存編輯':'編輯內容';
+ tools.hidden=!active;tools.style.display=active?'flex':'none';panel.hidden=!restockLineEditing;panel.style.display=restockLineEditing?'block':'none';
+ host.readOnly=!restockLineEditing||restockLineScope==='all';
+ document.getElementById('restockLineEdit').textContent=restockLineEditing?'儲存調整':'調整到貨資訊';
  document.getElementById('restockLineCancel').hidden=!restockLineEditing;
  document.getElementById('restockLineCancel').style.display=restockLineEditing?'':'none';
  document.getElementById('restockLineRestore').disabled=!restockLineCustomMatches()&&!restockLineEditing;
- document.getElementById('restockLineEditStatus').textContent=restockLineEditing?'編輯本批文字｜先前批次不變':restockLineCustomMatches()?'本批已自訂｜複製全部含先前批次':'系統公版｜可編輯本批';
+ document.getElementById('restockLineEditStatus').textContent=restockLineEditing?(restockLineScope==='all'?'所有批次｜批次替換預覽':'編輯本批文字｜先前批次不變'):restockLineCustomMatches()?'本批已自訂｜複製全部含先前批次':'系統公版';
 }
 function restockToggleLineEdit(){
  if(restockLineEditing){restockSaveLineEdit();return}
  if(!restockLineDefault)return;
- restockLineEditing=true;
- const host=document.getElementById('lineAll');host.value=restockCurrentLine;restockLineEditUI();host.focus();
+ restockLineEditing=true;restockLineScope='current';restockLineDraftHistory=[];
+ document.querySelector('input[name="restockLineScope"][value="current"]').checked=true;
+ document.getElementById('restockLineFind').value='補貨';
+ document.getElementById('restockLineReplacement').value='';
+ document.getElementById('restockLineReplaceStatus').textContent='';
+ const host=document.getElementById('lineAll');host.value=restockCurrentLine;restockLineEditUI();
 }
-function restockPersistLineText(text){
+function restockChangeLineScope(value){
+ if(!restockLineEditing||value===restockLineScope)return;
+ const host=document.getElementById('lineAll');
+ if(!confirm('切換調整範圍會放棄尚未儲存的修改，是否繼續？')){
+ document.querySelector('input[name="restockLineScope"][value="'+restockLineScope+'"]').checked=true;return}
+ restockLineScope=value;restockLineDraftHistory=restockBatchHistory.filter(x=>x.number<restockBatchNumber).map(x=>({...x}));
+ restockLineAllBase=restockCurrentLine;
+ host.value=value==='all'?restockCombineLine(restockLineAllBase,restockLineDraftHistory):restockCurrentLine;
+ document.getElementById('restockLineReplaceStatus').textContent='';restockLineEditUI();
+}
+function restockReplaceLineText(){
+ if(!restockLineEditing)return;
+ const find=document.getElementById('restockLineFind').value,to=document.getElementById('restockLineReplacement').value,host=document.getElementById('lineAll');
+ if(!find){alert('請輸入原始文字');return}
+ let count=0;
+ const replace=text=>{const parts=String(text||'').split(find);count+=parts.length-1;return parts.join(to)};
+ if(restockLineScope==='all'){
+  restockLineAllBase=replace(restockLineAllBase);restockLineDraftHistory=restockLineDraftHistory.map(x=>({...x,line:replace(x.line)}));
+  host.value=restockCombineLine(restockLineAllBase,restockLineDraftHistory);
+ }else host.value=replace(host.value);
+ document.getElementById('restockLineReplaceStatus').textContent=count?'已替換 '+count+' 處，儲存後生效':'未找到符合的文字';
+}
+function restockPersistLineText(text,prior=null){
  const history=restockLoadHistory(),existing=history.find(x=>x.number===restockBatchNumber);
- if(existing&&existing.exported!==false){
-  restockSaveHistory(history.map(x=>x.number===restockBatchNumber?{...x,line:text}:x));
- }
+ const changes=new Map((prior||[]).map(x=>[x.number,x.line]));
+ const next=history.map(x=>x.number===restockBatchNumber?{...x,line:text,lineOriginal:x.lineOriginal??restockLineDefault}:changes.has(x.number)?{...x,line:changes.get(x.number),lineOriginal:x.lineOriginal??x.line}:x);
+ if(existing||changes.size)restockSaveHistory(next);
 }
 function restockSaveLineEdit(){
  if(!restockLineEditing)return true;
- const text=document.getElementById('lineAll').value;
- if(!text.trim()){alert('LINE 內容不能空白');return false}
- try{restockPersistLineText(text)}catch(e){alert('自訂文字保存失敗：'+e.message);return false}
+ const all=restockLineScope==='all',text=all?restockLineAllBase:document.getElementById('lineAll').value;
+ if(!text.trim()||(all&&restockLineDraftHistory.some(x=>!String(x.line||'').trim()&&restockBatchHistory.find(y=>y.number===x.number)?.line))){alert('LINE 內容不能空白');return false}
+ try{restockPersistLineText(text,all?restockLineDraftHistory:null)}catch(e){alert('自訂文字保存失敗：'+e.message);return false}
  restockLineCustom=text===restockLineDefault?null:{signature:restockSignature(),original:restockLineDefault,text};
  restockLineEditing=false;renderLineNotices();return true;
 }
 function restockCancelLineEdit(){restockLineEditing=false;renderLineNotices()}
 function restockRestoreLine(){
  if(!restockLineDefault)return;
- if(!confirm('恢復本批系統公版？先前批次不受影響。'))return;
- try{restockPersistLineText(restockLineDefault)}catch(e){alert('恢復公版失敗：'+e.message);return}
+ const all=restockLineEditing&&restockLineScope==='all';
+ if(!confirm(all?'恢復本批公版及先前批次可取得的原始文字？':'恢復本批系統公版？先前批次不受影響。'))return;
+ try{restockPersistLineText(restockLineDefault,all?restockBatchHistory.filter(x=>x.number<restockBatchNumber&&x.lineOriginal!==undefined).map(x=>({...x,line:x.lineOriginal})):null)}catch(e){alert('恢復公版失敗：'+e.message);return}
  restockLineCustom=null;restockLineEditing=false;renderLineNotices();
 }
 
