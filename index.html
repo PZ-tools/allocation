@@ -2323,7 +2323,7 @@ const restockAllowedWeekdays={
  信義:[3,5,0],西門:[4,5,0],ATT:[3,5,0],文心:[4,5,0],
  南西:[4,5,0],光復:[3,5,0],民族:[4,5,0],板橋:[3,5,0],大隆:[4,5,0]
 };
-const restockArrivalConfig={expanded:true,auditExpanded:false,orderDate:'',arrivals:[],
+const restockArrivalConfig={expanded:false,auditExpanded:false,orderDate:'',arrivals:[],
  initialized:false,saved:false,overrides:{},dateChangeInternal:false};
 function restockLocalISO(date){
  return [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
@@ -2352,7 +2352,7 @@ function restockArrivalReset(){
     Array.isArray(saved.arrivals)&&saved.arrivals.every(n=>Number.isInteger(n)&&n>=0&&n<=6)){
   config.orderDate=saved.orderDate;config.arrivals=[...new Set(saved.arrivals)];config.saved=true;
  }
- config.expanded=true;config.auditExpanded=false;config.initialized=true;
+ config.expanded=false;config.auditExpanded=false;config.initialized=true;
  guided.date=config.orderDate;guided.dateConfirmed=config.saved;
 }
 function restockArrivalDirty(){
@@ -2390,7 +2390,6 @@ async function restockArrivalSave(){
  catch(e){c.saved=false;guideAlert('瀏覽器未允許保存設定，請確認儲存空間或隱私模式');guideRender();return}
  await guideConfirmDate();
  if(!guided.dateConfirmed)c.saved=false;
- if(c.saved)c.expanded=false;
  guideRender();
 }
 function restockArrivalMarkup(){
@@ -2513,7 +2512,6 @@ function restockShowArrivalConfirm(){
 }
 function restockFinishArrivalConfirm(){
  document.getElementById('restockArrivalConfirm')?.close();
- restockArrivalConfig.expanded=false;
  restockArrivalOriginalGuideNext(2);
 }
 const restockArrivalOriginalGuideNext=guideNext;
