@@ -1686,9 +1686,27 @@ function selectImportedSheet(kind,index,value){
  importState.ready=false;renderImportState();
 }
 function removeImported(kind,index){importState[kind].splice(index,1);importState.ready=false;renderImportState()}
+function restockDedupView(){
+ const original=importState.demand.flatMap(f=>f.entries),best=new Map(),removed=[],ambiguous=[];
+ for(const row of original){
+  const zone=String(row.zone||'').trim(),store=String(row.store||'').trim();
+  const sku=String(row.sku||'').trim().toUpperCase(),day=String(row.arrivalDate||'').trim();
+  const key=JSON.stringify([sku,store,zone,day]);
+  if(!best.has(key)){best.set(key,row);continue}
+  const prior=best.get(key);
+  if(!zone||!store||!day){ambiguous.push({sku,store,zone,day,first:prior,second:row});continue}
+  if(Number(row.qty)>Number(prior.qty)){
+   removed.push({sku,store,zone,day,kept:row,excluded:prior});
+   best.set(key,row);
+  }else removed.push({sku,store,zone,day,kept:prior,excluded:row});
+ }
+ return {rows:[...best.values()],removed,ambiguous};
+}
 function impTotals(){
- const demand=importState.demand.flatMap(f=>f.entries),stock=importState.stock.flatMap(f=>f.entries);
+ const dedup=mode==='restock'?restockDedupView():null;
+ const demand=dedup?dedup.rows:importState.demand.flatMap(f=>f.entries),stock=importState.stock.flatMap(f=>f.entries);
  const warnings=[],demandKeys=new Set(),stockKeys=new Set(),skuSet=new Set(),meta=new Map();
+ if(dedup)for(const d of dedup.ambiguous)warnings.push('重複需求區域未明：'+d.sku+'／'+d.store);
  for(const kind of ['demand','stock'])for(const f of importState[kind]){
   if(f.sheets?.length>1&&f.selected==='')warnings.push('尚未選擇工作表：'+f.name);
  }
@@ -2092,7 +2110,7 @@ impTotals=function(){
  return t;
 };
 function guideList(){
- const demand=importState.demand.flatMap(f=>f.entries);
+ const demand=mode==='restock'?restockDedupView().rows:importState.demand.flatMap(f=>f.entries);
  const seen=new Set(),codes=[];
  for(const r of demand){const code=guideCode(r.lookup9||r.spu);if(code&&!seen.has(code)){seen.add(code);codes.push(code)}}
  return codes;
@@ -2109,15 +2127,20 @@ function guideFallbackCopy(text){
 }
 function guideAlert(text){const el=document.getElementById('guideNotice');if(el)el.textContent=text}
 function guideDemandIssues(){
- const files=importState.demand;
- const selected=files.flatMap(f=>f.entries);
- const warnings=[],keys=new Set();
+ const files=importState.demand,warnings=[],keys=new Set();
  for(const f of files){
   if(f.issue)warnings.push(f.name+'：'+f.issue);
   else if(f.selected==='')warnings.push(f.name+' 尚未選擇工作表');
-  else if(f.book&&(mode==='restock'?(!f.arrivalParts?.length||f.arrivalParts.some(p=>!guideBrandMatch(p.name,f.name))):!guideSameDate(f.sheets?.[Number(f.selected)]?.name)))warnings.push(f.name+'：工作表不符合本次日期／品牌');
+  else if(f.book&&(mode==='restock'?(!f.arrivalParts?.length||f.arrivalParts.some(p=>!guideBrandMatch(p.name,f.name))):!guideSameDate(f.sheets?.[Number(f.selected)]?.name)))
+   warnings.push(f.name+'：工作表不符合本次日期／品牌');
  }
- for(const r of selected){const k=[r.sku,r.store,r.zone,mode==='restock'?r.arrivalDate||'':''].join('|');if(keys.has(k))warnings.push('重複需求：'+r.sku+'／'+r.store+(r.zone?'／'+r.zone:''));keys.add(k)}
+ if(mode==='restock'){
+  for(const d of restockDedupView().ambiguous)warnings.push('重複需求區域未明：'+d.sku+'／'+d.store);
+ }else for(const r of files.flatMap(f=>f.entries)){
+  const k=[r.sku,r.store,r.zone].join('|');
+  if(keys.has(k))warnings.push('重複需求：'+r.sku+'／'+r.store+(r.zone?'／'+r.zone:''));
+  keys.add(k);
+ }
  return warnings;
 }
 function guideNext(target){
@@ -2153,10 +2176,13 @@ function guideRender(){
  const codes=guideList(),count=mode==='new'?1:Math.ceil(codes.length/100),errors=guideDemandIssues(), t=impTotals();
  const stage=guided.stage,labels=['需求',mode==='new'?'檔期':'貨號','庫存'];
  let content='';
- if(stage===1)content='<h3>01｜匯入門市需求</h3>'+ ('<div class="guide-date"><label>本次'+(mode==='new'?'新品檔期':'補貨')+'日期 <input type="date" value="'+guided.date+'" onchange="guideSetDate(this.value)"></label> <button class="'+(guided.dateConfirmed?'':'primary')+'" onclick="guideConfirmDate()">'+(guided.dateConfirmed?'✓ 日期已確認':'確認日期')+'</button></div><p class="sub">以 '+guideMMDD()+' 比對工作表，仍可手動切換。</p>')+
+ if(stage===1)content='<h3>01｜匯入門市需求</h3>'+ ('<div class="guide-date"><label>本次'+(mode==='new'?'新品檔期':'補貨')+'日期 <input type="date" value="'+guided.date+'" onchange="guideSetDate(this.value)"></label> <button class="'+(guided.dateConfirmed?'':'primary')+'" onclick="guideConfirmDate()">'+(guided.dateConfirmed?'✓ 日期已確認':'確認日期')+'</button></div>')+
  '<label class="guide-upload">選擇需求檔案 <input aria-label="選擇需求檔案" type="file" multiple accept=".xlsx,.csv" '+(!guided.dateConfirmed?'disabled':'')+' onchange="importFiles(\'demand\',this.files);this.value=\'\'"></label>'+
  guideFileMarkup('demand')+
- '<p class="sub">'+(demand.length?'已辨識 '+demand.length+' 筆需求':'尚未匯入需求')+'</p>'+
+ '<p class="sub">'+(demand.length?'已辨識 '+(mode==='restock'?restockDedupView().rows.length:demand.length)+' 筆需求':'尚未匯入需求')+'</p>'+
+ (mode==='restock'&&restockDedupView().removed.length?
+  '<div class="sub">已自動排除 '+restockDedupView().removed.length+' 筆同區域重複需求：'+
+   restockDedupView().removed.map(x=>esc(x.store+'／'+x.sku+'／'+x.zone+'：保留 '+x.kept.qty+' 件，排除 '+x.excluded.qty+' 件')).join('；')+'</div>':'')+
  (errors.length?'<p class="warn">'+esc(errors.slice(0,3).join('；'))+'</p>':'')+
  '<button class="primary" onclick="guideNext(2)" '+(!demand.length||errors.length||(mode==='new'&&!newConfirmed)||(!guided.dateConfirmed)?'disabled':'')+'>整理貨號 →</button>';
  if(stage===2){
