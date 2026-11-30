@@ -2608,14 +2608,14 @@ function restockUpdateReviewedFile(file){
   !file.arrivalParts.length?'沒有本次有效到貨需求':'';
 }
 function restockIgnoreTab(index){
- const r=restockAuditRows()[index];
+ const r=restockAuditIssues()[index];
  if(!r?.review)return;
  r.review.resolved=true;
  restockUpdateReviewedFile(r.file);
  guideRender();
 }
 async function restockFixArrival(index){
- const r=restockAuditRows()[index],picker=document.getElementById('restockFix'+index);
+ const r=restockAuditIssues()[index],picker=document.getElementById('restockFix'+index);
  if(!r||!picker?.value||!restockDateAllowed(picker.value)){guideAlert('請選擇本次有效到貨日期');return}
  const date=picker.value,file=r.file;
  if(r.review){
@@ -2623,6 +2623,7 @@ async function restockFixArrival(index){
    const entries=await guideReadSheet(file,r.review.index);
    const used=[...new Set(entries.map(x=>x.store))];
    if(used.length!==1)throw Error('無法辨識單一門市，不可自動納入');
+   if(file.arrivalParts.some(p=>p.index===r.review.index))throw Error('此工作表已納入，請先在 02 選擇正確工作表');
    file.arrivalParts.push({index:r.review.index,name:r.review.name,store:used[0],date,
     entries:entries.map(row=>({...row,arrivalDate:date}))});
    r.review.resolved=true;
@@ -2829,22 +2830,35 @@ guideFileMarkup=function(kind){
 };
 const restockArrivalOriginalSelect=selectImportedSheet;
 selectImportedSheet=async function(kind,index,value){
- if(mode==='restock'&&kind==='demand'&&value==='arrival'){
-  const file=importState.demand[index];if(!file)return;
+ if(mode!=='restock'||kind!=='demand')return restockArrivalOriginalSelect(kind,index,value);
+ const file=importState.demand[index];if(!file)return;
+ if(value==='arrival'){
   await guideAutoChoose(file);guideRender();return;
  }
- await restockArrivalOriginalSelect(kind,index,value);
- if(mode!=='restock'||kind!=='demand')return;
- const file=importState.demand[index];
- if(!file)return;
- if(value!==''){
-  const date=restockParseTabDate(file.sheets?.[Number(value)]?.name);
-  file.arrivalParts=[{index:Number(value),name:file.sheets[Number(value)].name,date,
-    store:[...new Set(file.entries.map(r=>r.store))].length===1?file.entries[0]?.store:'',
-    entries:file.entries.map(row=>({...row,arrivalDate:date}))}];
-  file.entries=file.arrivalParts[0].entries;
-  file.issue='';
- }else{file.arrivalParts=[];file.issue=''}
+ if(value===''){
+  file.arrivalParts=[];file.arrivalReview=[];file.entries=[];file.selected='';
+  file.autoSelected=false;file.issue='請在 02 選擇正確工作表';
+  guideRender();return;
+ }
+ const tabIndex=Number(value),tab=file.sheets?.[tabIndex];
+ if(!tab||!Number.isInteger(tabIndex)){guideAlert('工作表不存在');return}
+ if(restockBrandTabStatus(tab.name,file.name)==='exclude'){
+  guideAlert('這個分頁標記為其他品牌，不能納入 PAZZO 補貨');guideRender();return;
+ }
+ try{
+  const entries=await guideReadSheet(file,tabIndex);
+  const found=[...new Set(entries.map(row=>row.store).filter(Boolean))];
+  if(!entries.length||found.length!==1)throw Error('選擇的工作表沒有可辨識的單一門市需求');
+  const store=found[0],date=restockParseTabDate(tab.name);
+  file.arrivalParts=[{index:tabIndex,name:tab.name,store,date,
+    entries:entries.map(row=>({...row,arrivalDate:date}))}];
+  file.arrivalReview=[];file.selected=String(tabIndex);file.autoSelected=false;
+  for(const key of Object.keys(restockArrivalConfig.overrides))
+   if(key.startsWith(file.name+'|'))delete restockArrivalConfig.overrides[key];
+  restockUpdateReviewedFile(file);
+  // 03 will require a valid arrival date if the chosen Excel tab is mislabeled.
+  guided.error='';importState.errors=[];
+ }catch(err){file.issue='工作表讀取失敗：'+err.message;guideAlert(file.issue)}
  guideRender();
 };
 const restockArrivalOriginalSetMode=setMode;
