@@ -97,7 +97,7 @@
 .new-no-demand-group>td{background:#eeece9!important}.new-no-demand-sku{background:#dedcd9!important}.new-zero-stock-sku{background:#e9dfc9!important}
 .new-zero-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}.new-zero-column{padding:12px 14px;border-radius:9px;min-width:0;overflow-wrap:anywhere}.new-zero-column-stock{background:#f1ebdd}.new-zero-column-demand{background:#eae8e5}.new-zero-column h4{margin:0 0 5px;padding-bottom:9px;border-bottom:1px solid rgba(60,48,36,.12)}.new-zero-column .new-zero-stock-item{border-bottom-color:rgba(60,48,36,.10)}.new-zero-column .new-zero-stock-item:last-child{border-bottom:0;padding-bottom:0}@media(max-width:640px){.new-zero-columns{grid-template-columns:minmax(0,1fr)}}
 .new-entry-paths{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}.new-entry-paths button{text-align:left;padding:16px;display:grid;gap:6px}.new-entry-paths button span{font-size:12px;font-weight:400;line-height:1.5}#newEntryPaths[hidden],#directOrderArea[hidden],#guidedArea[hidden],#newEntry[hidden],#result [hidden]{display:none!important}@media(max-width:560px){.new-entry-paths{grid-template-columns:1fr}}
-</style></head><body><header><div><h1>趴走．效率UPUPUP</h1><small>本機計算・操作測試版 v0.8.49</small></div><span class="badge">⚠ 測試版｜真實資料請先去識別及確認公司授權</span></header><main>
+</style></head><body><header><div><h1>趴走．效率UPUPUP</h1><small>本機計算・操作測試版 v0.8.50</small></div><span class="badge">⚠ 測試版｜真實資料請先去識別及確認公司授權</span></header><main>
 <div class="tabs"><button id="modeRestock" onclick="setMode('restock')">① 補貨</button><button id="modeNew" onclick="setMode('new')">② 新品</button><button onclick="setStep('settings')">⚙ 設定</button></div>
 <section id="home" class="card"><h2 id="modeTitle">選擇配貨作業</h2><div class="sub"><b>上傳請移除機密資訊，只留下貨號、檔期、品名、顏色、尺寸、現貨庫存與必要配貨數</b></div><div class="row"><button class="primary" onclick="sample()">使用模擬資料開始</button><button onclick="sampleAllStores()">全九店產檔驗收資料</button><button onclick="downloadTemplate()">下載 CSV 欄位範本</button></div></section>
 <section id="settings" class="card hide"><h2 id="settingsTitle">設定</h2><p class="sub">補貨與新品設定分開保存於目前瀏覽器，沒有同步至雲端。</p><div class="row" id="settingFields"></div><h3>配貨優先順序（最高到最低）</h3><div id="priority"></div><div class="row"><button class="primary" onclick="saveSettings()">儲存設定</button><button onclick="setStep('home')">返回</button></div></section>
@@ -1479,7 +1479,7 @@ allocate=function(){
  const WednesdayTasks=wednesday?restockWednesdayTasks(restockDedupView().rows,commonPriority):null;
  for(const r of rows){
   if(r.blocked){r.qty=stores.map(()=>0);continue}
-  if(mode==='new'){r.qty=newAllocateBasic(r,commonPriority);continue}
+  if(mode==='new'){r.qty=newAllocateBasic(r,commonPriority);if(newAllocationIncomplete(r))throw Error(r.sku+'：尚有可配庫存但需求未滿足');continue}
   const stock=Math.max(0,Math.floor(Number(r.stock)||0));
   const generalLimit=Math.max(0,stock-restockReserve(r));
   const totalLimit=mode==='new'?cap(r):xinyiRule==='unrestricted'&&!restockSpecialRule(r)?stock:generalLimit;
@@ -2126,6 +2126,12 @@ function guideNewDemandTable(data,source){
   ?'：有多組符合「【2】營運確認數＋確認完成」的區塊，停止辨識'
   :'：找不到 AD 欄附近、帶有「確認完成」標記的【2】營運確認數區塊，停止辨識'));
  const marker=markers[0],top=data[marker.r]||[];
+ const originalMarkers=[];for(let r=0;r<=marker.r;r++)for(let c=0;c<marker.c;c++)if(/^(?:【1】|\[1\]|1[.、])實體門市.*叫貨/.test(String(data[r]?.[c]??'').replace(/[\s　]/g,'')))originalMarkers.push({r,c});
+ if(originalMarkers.length!==1)throw Error(source+'：無法唯一辨識【1】門市原始叫貨區塊');
+ const originalMarker=originalMarkers[0];let originalHeader=null;
+ for(let r=originalMarker.r+1;r<=Math.min(originalMarker.r+5,data.length-1);r++){const cols=[];for(let c=originalMarker.c;c<marker.c;c++){const v=String(data[r]?.[c]??'').trim();if(v==='合計'||v==='總計')break;const store=guideNewStore(v);if(store)cols.push({store,c})}if(!originalHeader||cols.length>originalHeader.length)originalHeader=cols}
+ if(!originalHeader||originalHeader.length!==stores.length||originalHeader.some((x,i)=>x.store!==stores[i]))throw Error(source+'：【1】原始叫貨門市欄位無法完整核對');
+ const originalColumns=new Map(originalHeader.map(x=>[x.store,x.c]));
  let endCol=top.length;
  for(let c=marker.c+1;c<top.length;c++){
   const value=String(top[c]??'').replace(/[\s　]/g,'');
@@ -2201,7 +2207,9 @@ function guideNewDemandTable(data,source){
    period:targetPeriod,originalPeriod:period,source,cloudRow:row.excelRow||r+1};
   let hasDemand=false;
   for(const {store,c} of header.cols){
-   const raw=String(row[c]??'').trim();if(!raw)continue;
+   const raw=String(row[c]??'').trim(),original=String(row[originalColumns.get(store)]??'').trim();
+   if(original&&!/^\d+$/.test(original)){issue(row.excelRow||r+1,barcode+' '+store+' 原始叫貨數無效');continue}
+   if(!raw){if(Number(original)>0)issue(row.excelRow||r+1,nine+'／'+barcode+'／'+base.color+' '+base.size+'／'+store+'：原始叫貨 '+original+'，營運確認數空白。請補填 Excel 後重新上傳');continue}
    if(!/^\d+$/.test(raw)){issue(row.excelRow||r+1,store+' 營運確認數無效');continue}
    const qty=Number(raw);if(!qty)continue;
    const key=barcode+'|'+store;if(seen.has(key)){issue(row.excelRow||r+1,'重複需求 '+barcode+'／'+store);continue}
@@ -3302,13 +3310,24 @@ function newNoDemand(row){return row.demand.every((qty,i)=>stores[i]==='大隆'&
 function newAutoZero(row){return newNoStock(row)||newNoDemand(row)}
 function newActiveStore(i){return i>=0&&i<stores.length&&(stores[i]!=='大隆'||includeDalong)}
 function newAllowedQty(row,i){return row.blocked||newAutoZero(row)||!newActiveStore(i)?0:Math.max(1,Number(row.demand[i]||0))}
-function allocationAllowedQty(row,i){return mode==='new'?newAllowedQty(row,i):Number(row.demand[i]||0)}
+function allocationAllowedQty(row,i){return mode==='new'?newManualAllowed(row,i):Number(row.demand[i]||0)}
 function newAllocateBasic(row,priority){
- const qty=stores.map(()=>0);if(row.blocked||newAutoZero(row))return qty;
- let left=cap(row);const active=priority.map(store=>stores.indexOf(store)).filter(newActiveStore);
- for(const i of active){if(left<=0)break;qty[i]=1;left--}
- for(const i of active){if(left<=0)break;const add=Math.min(left,Math.max(0,newAllowedQty(row,i)-qty[i]));qty[i]+=add;left-=add}
+ const qty=stores.map((_,i)=>newAllowedQty(row,i));if(row.blocked||newAutoZero(row))return qty;
+ let excess=Math.max(0,qty.reduce((a,b)=>a+b,0)-cap(row));
+ const low=priority.slice().reverse().map(store=>stores.indexOf(store)).filter(newActiveStore);
+ for(const i of low){if(!excess)break;const cut=Math.min(excess,Math.max(0,qty[i]-1));qty[i]-=cut;excess-=cut}
+ for(const i of low){if(!excess)break;const cut=Math.min(excess,qty[i]);qty[i]-=cut;excess-=cut}
  return qty;
+}
+function newUnfilledDemand(row){
+ if(row.blocked||newAutoZero(row))return [];
+ return stores.filter((_,i)=>newActiveStore(i)&&Number(row.qty[i]||0)<newAllowedQty(row,i));
+}
+function newAllocationIncomplete(row){
+ return newUnfilledDemand(row).length>0&&newQtyTotal(row)<cap(row);
+}
+function newManualAllowed(row,i){
+ return row.blocked||newNoStock(row)||!newActiveStore(i)?0:cap(row);
 }
 function newBasicShortage(row){return !row.blocked&&!newAutoZero(row)&&stores.some((_,i)=>newActiveStore(i)&&!Number(row.qty[i]||0))}
 function newQtyTotal(row){return row.qty.reduce((sum,x)=>sum+Number(x||0),0)}
@@ -3336,9 +3355,9 @@ const newZoneForSKUBase=zoneForSKU;
 zoneForSKU=function(row,store){return mode==='new'?newZoneState(row,store):newZoneForSKUBase(row,store)};
 function newSetQty(ri,si,textValue){
  const row=rows[ri],qty=Number(textValue),store=stores[si];
- if(!row||!Number.isInteger(qty)||qty<0||row.blocked||newAutoZero(row)||qty>newAllowedQty(row,si)||
+ if(!row||!Number.isInteger(qty)||qty<0||row.blocked||newNoStock(row)||qty>newManualAllowed(row,si)||
    (store==='大隆'&&!includeDalong)){
-  alert('實際件數須符合門市需求及基本配貨規則');render();return;
+  alert('實際件數須為非負整數，且不得超過庫存配貨上限');render();return;
  }
  const before=row.qty[si];if(before===qty)return;
  row.qty[si]=qty;
@@ -3367,7 +3386,7 @@ function newHasStockWarning(){return rows.some(row=>newQtyTotal(row)>cap(row))}
 function newGridIssues(){
  const issues=[];
  for(const row of rows){
-  if(row.qty.some((q,i)=>!Number.isInteger(q)||q<0||q>newAllowedQty(row,i))||
+  if(row.qty.some((q,i)=>!Number.isInteger(q)||q<0||q>newManualAllowed(row,i))||
      newQtyTotal(row)>cap(row)||(row.blocked&&newQtyTotal(row)>0)){
    issues.push(row.sku+'：配貨數量異常');continue;
   }
@@ -3734,7 +3753,8 @@ function newWorkbenchRender(){
   '<span class="pill">已配 '+sumAllocated+' 件</span>'+
   '<span class="pill">待確認 '+issues.length+' 筆</span>';
  const shortage=rows.filter(r=>newBasicShortage(r)&&cap(r)<stores.filter((_,i)=>newActiveStore(i)).length);
- document.getElementById('alerts').innerHTML=(issues.length?'<p class="warn">'+esc(issues.slice(0,5).join('；'))+'</p>':'')+(shortage.length?'<details class="new-review-panel"><summary style="color:#896220">庫存不足：'+shortage.length+' 筆 SKU 無法每店至少 1 件</summary><div class="new-review-body">'+shortage.map(r=>'<div>'+esc(r.sku+'｜未配：'+stores.filter((_,i)=>newActiveStore(i)&&!r.qty[i]).join('、'))+'</div>').join('')+'</div></details>':'');
+ const unfilled=rows.filter(newAllocationIncomplete);
+ document.getElementById('alerts').innerHTML=(unfilled.length?'<details class="new-review-panel"><summary style="color:#896220">尚有可配庫存但未滿足需求：'+unfilled.length+' 筆 SKU（請核對人工調整）</summary><div class="new-review-body">'+unfilled.map(r=>'<div>'+esc(r.sku+'｜'+newUnfilledDemand(r).join('、'))+'</div>').join('')+'</div></details>':'')+(issues.length?'<p class="warn">'+esc(issues.slice(0,5).join('；'))+'</p>':'')+(shortage.length?'<details class="new-review-panel"><summary style="color:#896220">庫存不足：'+shortage.length+' 筆 SKU 無法每店至少 1 件</summary><div class="new-review-body">'+shortage.map(r=>'<div>'+esc(r.sku+'｜未配：'+stores.filter((_,i)=>newActiveStore(i)&&!r.qty[i]).join('、'))+'</div>').join('')+'</div></details>':'');
 }
 
 /* v0.8.11: undo to the first imported allocation; isolated to the new-arrivals mode. */
@@ -3896,7 +3916,7 @@ function newZeroSet(row,checked){
    if(prev.zoneManual===null)delete row.zoneManual;
    else row.zoneManual=JSON.parse(JSON.stringify(prev.zoneManual));
    delete row._beforeZero;
-   if(newQtyTotal(row)>cap(row)||row.qty.some((q,i)=>q>newAllowedQty(row,i))){
+   if(newQtyTotal(row)>cap(row)||row.qty.some((q,i)=>q>newManualAllowed(row,i))){
     // Never restore an invalid quantity after external input/rule changes.
     row.qty=stores.map(()=>0);delete row.zoneManual;
     alert(row.sku+' 原數量已不符合目前庫存／需求限制，暫不恢復，請人工確認');
