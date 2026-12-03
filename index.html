@@ -92,7 +92,7 @@
  .result-panel{border:1px solid #e4dcd4;border-radius:12px;overflow:hidden}.result-section+.result-section{border-top:1px solid #e8e1da}.result-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 20px;min-height:58px;font-size:15px}.result-heading b{font-weight:700}.result-content{padding:0 20px 20px}.result-content[hidden],.result-section[hidden],.result-footer[hidden]{display:none!important}.result-heading summary{cursor:pointer}.result-section summary{cursor:pointer;list-style:none}.result-section summary::-webkit-details-marker{display:none}.result-cue:before{content:'展開';font-size:13px;color:#756b64}.result-cue:after{content:'⌄';display:inline-block;margin-left:8px;border:1px solid #d4c6bb;border-radius:6px;padding:2px 7px;background:#f8f4ef}.result-section[open] .result-cue:before{content:'收合'}.result-section[open] .result-cue:after{content:'⌃'}.result-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.result-metric{background:#f8f6f3;border-radius:8px;padding:14px}.result-metric strong{display:block;font-size:25px;margin-top:5px;font-variant-numeric:tabular-nums}.result-downloads{margin:0}.result-line-toggle{border:0;padding:0;background:none;display:flex;align-items:center;gap:10px;text-align:left}.result-copy{font-size:13px}.result-arrow{color:#756b64}.result-footer{justify-content:space-between;margin:18px 0 0}.result-footer button{min-width:100px}#lineAll{width:100%;font-family:ui-monospace,monospace;font-size:13px;line-height:1.7;border:1px solid #e4dcd4;border-radius:8px;padding:12px;resize:vertical;background:#faf8f6;margin-top:12px}.restock-setting-state{display:inline-block;background:#efefef;color:#6b6662;font-size:11px;font-weight:500;padding:3px 8px;border-radius:5px;margin-left:8px}.result-verified{font-size:13px;margin:12px 0 0}@media(max-width:600px){.result-heading{padding:14px 12px;flex-wrap:wrap}.result-content{padding:0 12px 14px}.result-metric{padding:10px}.result-metric strong{font-size:21px}}
 .guide-upload.restock-stock-upload{min-height:164px;padding:26px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#faf8f6;border:2px dashed #d8cbc0;font-weight:600;cursor:pointer}.restock-stock-upload:before{content:'📄';font-size:30px;line-height:1}.restock-stock-upload input{margin:0;width:min(100%,430px);padding:12px;cursor:pointer}
 .result-line-actions{display:flex;align-items:center;justify-content:flex-end;gap:14px;margin-left:auto;flex-wrap:wrap}.result-line-toggle{display:inline-flex;align-items:center;gap:7px;color:#655b53;font-size:13px;font-weight:500;white-space:nowrap}.result-line-toggle:focus-visible{outline:2px solid #82684f;outline-offset:3px}.result-template-label:before{content:'展開'}#resultTemplates[open] .result-template-label:before{content:'收合'}.restock-collapse-arrow .result-template-chevron{transform:translateY(-2px) rotate(45deg)}#resultTemplates[open] .result-template-chevron{transform:translateY(2px) rotate(225deg)}
-</style></head><body><header><div><h1>趴走．效率UPUPUP</h1><small>本機計算・操作測試版 v0.8.37</small></div><span class="badge">⚠ 測試版｜真實資料請先去識別及確認公司授權</span></header><main>
+</style></head><body><header><div><h1>趴走．效率UPUPUP</h1><small>本機計算・操作測試版 v0.8.38</small></div><span class="badge">⚠ 測試版｜真實資料請先去識別及確認公司授權</span></header><main>
 <div class="tabs"><button id="modeRestock" onclick="setMode('restock')">① 補貨</button><button id="modeNew" onclick="setMode('new')">② 新品</button><button onclick="setStep('settings')">⚙ 設定</button></div>
 <section id="home" class="card"><h2 id="modeTitle">選擇配貨作業</h2><div class="sub"><b>上傳請移除機密資訊，只留下貨號、檔期、品名、顏色、尺寸、現貨庫存與必要配貨數</b></div><div class="row"><button class="primary" onclick="sample()">使用模擬資料開始</button><button onclick="sampleAllStores()">全九店產檔驗收資料</button><button onclick="downloadTemplate()">下載 CSV 欄位範本</button></div></section>
 <section id="settings" class="card hide"><h2 id="settingsTitle">設定</h2><p class="sub">補貨與新品設定分開保存於目前瀏覽器，沒有同步至雲端。</p><div class="row" id="settingFields"></div><h3>配貨優先順序（最高到最低）</h3><div id="priority"></div><div class="row"><button class="primary" onclick="saveSettings()">儲存設定</button><button onclick="setStep('home')">返回</button></div></section>
@@ -684,6 +684,9 @@ async function identifyOriginalWorkbook(file){
  if(my.every((x,i)=>values[i]===x))return '美學';
  return null;
 }
+function allocationDownloadName(kind,date,allocationMode=mode,batch=allocationMode==='restock'?restockBatchNumber:1){
+ return '【PAZZO】'+kind+'_'+date+(allocationMode==='restock'&&batch>1?'_補貨'+batch:'')+(kind==='打單資料'?'.zip':'.xlsx');
+}
 function downloadWorkbook(blob,name){
  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();
  setTimeout(()=>URL.revokeObjectURL(a.href),15000);
@@ -786,7 +789,7 @@ async function downloadTemplateBasedFiles(){
   if(verified.length!==zipEntries.length||
      verified.some((e,i)=>e.name!==zipEntries[i].name||e.usize!==zipEntries[i].usize||e.crc!==zipEntries[i].crc))
    throw Error('ZIP 封裝驗證失敗，已停止下載');
-  downloadWorkbook(packed,'配貨小幫手GOGOGO_'+(mode==='new'?'新品':'補貨')+'_'+period+'_各店打單檔.zip');
+  downloadWorkbook(packed,allocationDownloadName('打單資料',exportDateYMD()));
   document.getElementById('exportStatus').textContent='ZIP 已產生：'+files.length+' 份 Excel，涵蓋 '+new Set([...recordsByFile.keys()].map(k=>k.split('|')[0])).size+' 家有配貨門市，共 '+actual+' 件。只下載一次；公司系統匯入仍待驗證。';
  }catch(err){alert('原始範本匯出停止：'+err.message)}
 }
@@ -1228,7 +1231,7 @@ downloadTemplateBasedFiles=async function(){
   const packed=zipRepack(contents),check=zipRead(new Uint8Array(await packed.arrayBuffer()));
   if(check.length!==contents.length||check.some((it,i)=>it.name!==contents[i].name||it.crc!==contents[i].crc||it.usize!==contents[i].usize))
    throw Error('ZIP 內容校驗失敗，停止下載');
-  downloadWorkbook(packed,'PAZZO_'+modeName+'_'+fullDate+(mode==='restock'&&restockBatchNumber>1?'_追加'+restockBatchNumber:'')+'.zip');
+  downloadWorkbook(packed,allocationDownloadName('打單資料',fullDate));
   if(mode==='restock'&&!allocationTestOnly){restockExportSignature=restockSignature();restockRememberExport();}
   const state=document.getElementById('exportStatus');
   if(state){state.classList.add('ok');state.textContent='✓ 已下載 '+files.length+' 份 Excel，共 '+actual.toLocaleString('en-US')+' 件';}
@@ -1296,7 +1299,7 @@ function summaryXlsxBlob(mainRows,detailRows,options={}){
 }
 downloadResult=function(){
  try{
-  const fullDate=exportDateYMD(),title='PAZZO_'+(mode==='new'?'新品':'補貨')+'_'+fullDate+'.xlsx';
+  const fullDate=exportDateYMD(),title=allocationDownloadName('配貨總覽',fullDate);
   const totals=stores.map((store,i)=>rows.reduce((sum,r)=>sum+Number(r.qty[i]||0),0));
   const stockTotal=rows.reduce((sum,r)=>sum+Number(r.stock||0),0);
   const used=totals.reduce((a,b)=>a+b,0);
@@ -1533,7 +1536,7 @@ renderSettings=function(){
 /* v0.8.2: two-sheet allocation overview; summary totals on row 2 only */
 downloadResult=function(){
  try{
-  const date=exportDateYMD(),title='PAZZO_'+(mode==='new'?'新品':'補貨')+'_'+date+'.xlsx';
+  const date=exportDateYMD(),title=allocationDownloadName('配貨總覽',date);
   const totals=stores.map((store,i)=>rows.reduce((sum,r)=>sum+Number(r.qty[i]||0),0));
   const mainRows=[
    ['SKU','SPU','庫存',...stores,'庫存剩餘'],
@@ -3349,7 +3352,7 @@ function newDownloadDetails(){
  try{
   const records=newDetailRows();
   if(records.length!==rows.length+1)throw Error('細節筆數與目前 SKU 數不一致');
-  downloadWorkbook(newDetailsWorkbook(records),'PAZZO_新品_當前配貨細節_'+exportDateYMD()+'.xlsx');
+  downloadWorkbook(newDetailsWorkbook(records),allocationDownloadName('配貨細節',exportDateYMD()));
  }catch(err){alert('細節下載失敗：'+err.message)}
 }
 
@@ -3423,7 +3426,7 @@ function restockDownloadDetails(){
   const records=restockDetailRows();
   if(records.length!==rows.length+1)throw Error('細節筆數與目前 SKU 數不一致');
   downloadWorkbook(newDetailsWorkbook(records,{activeStores:stores,storeParts:restockDetailParts,restockOutline:true}),
-   'PAZZO_補貨_當前配貨細節_'+exportDateYMD()+'.xlsx');
+   allocationDownloadName('配貨細節',exportDateYMD()));
  }catch(error){alert('補貨細節下載失敗：'+error.message)}
 }
 function alignRestockApplyRight(){
@@ -4024,7 +4027,7 @@ downloadResult=function(){
     throw Error('Excel 件數總合核對失敗');
    const floorSummary=restockFloorQuantitySummary();
    downloadWorkbook(summaryXlsxBlob(mainRows,floorSummary.records,{floorSummary}),
-    'PAZZO_補貨_'+exportDateYMD()+'.xlsx');
+    allocationDownloadName('配貨總覽',exportDateYMD()));
   }catch(error){alert('補貨總覽 Excel 匯出停止：'+error.message)}
   return;
  }
@@ -4040,7 +4043,7 @@ downloadResult=function(){
    ...rows.map(r=>[r.sku,r.spu,Number(r.stock||0),...r.qty.map(x=>Number(x||0)),Number(r.stock||0)-newQtyTotal(r)])
   ];
   const storeSummary=newStoreQuantitySummary();
-  const output='PAZZO_新品_'+exportDateYMD()+'.xlsx';
+  const output=allocationDownloadName('配貨總覽',exportDateYMD());
   downloadWorkbook(summaryXlsxBlob(mainRows,storeSummary,{storeSummary:true}),output);
  }catch(error){alert('新品配貨總覽 Excel 匯出停止：'+error.message)}
 };
