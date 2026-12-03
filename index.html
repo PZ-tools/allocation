@@ -94,7 +94,7 @@
 .result-line-actions{display:flex;align-items:center;justify-content:flex-end;gap:14px;margin-left:auto;flex-wrap:wrap}.result-line-toggle{display:inline-flex;align-items:center;gap:7px;color:#655b53;font-size:13px;font-weight:500;white-space:nowrap}.result-line-toggle:focus-visible{outline:2px solid #82684f;outline-offset:3px}.result-template-label:before{content:'展開'}#resultTemplates[open] .result-template-label:before{content:'收合'}.restock-collapse-arrow .result-template-chevron{transform:translateY(-2px) rotate(45deg)}#resultTemplates[open] .result-template-chevron{transform:translateY(2px) rotate(225deg)}
  .new-review-panel{border:1px solid #e4ded7;border-radius:10px;margin:10px 0;background:#fff}.new-review-panel>summary,.new-review-toggle{padding:13px 14px;cursor:pointer}.new-review-panel>summary .sub{margin-left:12px}.new-review-body{padding:0 14px 14px}.new-review-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;text-align:left;color:inherit;font-size:inherit}.new-zero-stock-item{padding:9px 0;border-bottom:1px solid #eee}.new-zero-stock-item:last-child{border:0}.new-zero-stock-group>td{background:#f1ebdd!important}.new-meta-right{margin-left:auto}.new-workbench .tablebox[hidden],.new-workbench #newStoreJump[hidden]{display:none!important}
 .new-other-reason{display:block;width:100%;min-width:120px;margin-top:6px;box-sizing:border-box}.new-other-reason[hidden]{display:none!important}
-</style></head><body><header><div><h1>趴走．效率UPUPUP</h1><small>本機計算・操作測試版 v0.8.43</small></div><span class="badge">⚠ 測試版｜真實資料請先去識別及確認公司授權</span></header><main>
+</style></head><body><header><div><h1>趴走．效率UPUPUP</h1><small>本機計算・操作測試版 v0.8.44</small></div><span class="badge">⚠ 測試版｜真實資料請先去識別及確認公司授權</span></header><main>
 <div class="tabs"><button id="modeRestock" onclick="setMode('restock')">① 補貨</button><button id="modeNew" onclick="setMode('new')">② 新品</button><button onclick="setStep('settings')">⚙ 設定</button></div>
 <section id="home" class="card"><h2 id="modeTitle">選擇配貨作業</h2><div class="sub"><b>上傳請移除機密資訊，只留下貨號、檔期、品名、顏色、尺寸、現貨庫存與必要配貨數</b></div><div class="row"><button class="primary" onclick="sample()">使用模擬資料開始</button><button onclick="sampleAllStores()">全九店產檔驗收資料</button><button onclick="downloadTemplate()">下載 CSV 欄位範本</button></div></section>
 <section id="settings" class="card hide"><h2 id="settingsTitle">設定</h2><p class="sub">補貨與新品設定分開保存於目前瀏覽器，沒有同步至雲端。</p><div class="row" id="settingFields"></div><h3>配貨優先順序（最高到最低）</h3><div id="priority"></div><div class="row"><button class="primary" onclick="saveSettings()">儲存設定</button><button onclick="setStep('home')">返回</button></div></section>
@@ -3663,7 +3663,7 @@ function newWorkbenchRender(){
 }
 
 /* v0.8.11: undo to the first imported allocation; isolated to the new-arrivals mode. */
-let newHistory=[],newInitialSnapshot=null,newZeroExpanded=false,newMetaCollapsed=true,newNoStockExpanded=false,newDetailsExpanded=false;
+let newHistory=[],newInitialSnapshot=null,newZeroExpanded=false,newMetaCollapsed=true,newNoStockExpanded=false,newDetailsExpanded=true;
 let newOtherReasons={},newOtherSelected={};
 const newOtherReasonOption='__custom_reason__';
 function newToggleMeta(){newMetaCollapsed=!newMetaCollapsed;render()}
@@ -3687,7 +3687,7 @@ function newApplySnapshot(savedState){
  zeroReasons=state.reasons||{};newOtherReasons=state.otherReasons||{};newOtherSelected=state.otherSelected||{};
 }
 function newResetHistory(){
- newHistory=[];newInitialSnapshot=null;newZeroExpanded=false;newMetaCollapsed=true;newNoStockExpanded=false;newDetailsExpanded=false;newOtherReasons={};newOtherSelected={};
+ newHistory=[];newInitialSnapshot=null;newZeroExpanded=false;newMetaCollapsed=true;newNoStockExpanded=false;newDetailsExpanded=true;newOtherReasons={};newOtherSelected={};
  const controls=document.getElementById('newControls');
  if(controls)controls.innerHTML='';
 }
