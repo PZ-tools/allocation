@@ -97,7 +97,7 @@
 .new-no-demand-group>td{background:#eeece9!important}.new-no-demand-sku{background:#dedcd9!important}.new-zero-stock-sku{background:#e9dfc9!important}
 .new-zero-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}.new-zero-column{padding:12px 14px;border-radius:9px;min-width:0;overflow-wrap:anywhere}.new-zero-column-stock{background:#f1ebdd}.new-zero-column-demand{background:#eae8e5}.new-zero-column h4{margin:0 0 5px;padding-bottom:9px;border-bottom:1px solid rgba(60,48,36,.12)}.new-zero-column .new-zero-stock-item{border-bottom-color:rgba(60,48,36,.10)}.new-zero-column .new-zero-stock-item:last-child{border-bottom:0;padding-bottom:0}@media(max-width:640px){.new-zero-columns{grid-template-columns:minmax(0,1fr)}}
 .new-entry-paths{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}.new-entry-paths button{text-align:left;padding:16px;display:grid;gap:6px}.new-entry-paths button span{font-size:12px;font-weight:400;line-height:1.5}#newEntryPaths[hidden],#directOrderArea[hidden],#guidedArea[hidden],#newEntry[hidden],#result [hidden]{display:none!important}@media(max-width:560px){.new-entry-paths{grid-template-columns:1fr}}
-</style></head><body><header><div><h1>趴走．效率UPUPUP</h1><small>本機計算・操作測試版 v0.8.55</small></div><span class="badge">⚠ 測試版｜真實資料請先去識別及確認公司授權</span></header><main>
+</style></head><body><header><div><h1>趴走．效率UPUPUP</h1><small>本機計算・操作測試版 v0.8.56</small></div><span class="badge">⚠ 測試版｜真實資料請先去識別及確認公司授權</span></header><main>
 <div class="tabs"><button id="modeRestock" onclick="setMode('restock')">① 補貨</button><button id="modeNew" onclick="setMode('new')">② 新品</button><button onclick="setStep('settings')">⚙ 設定</button></div>
 <section id="home" class="card"><h2 id="modeTitle">選擇配貨作業</h2><div class="sub"><b>上傳請移除機密資訊，只留下貨號、檔期、品名、顏色、尺寸、現貨庫存與必要配貨數</b></div><div class="row"><button class="primary" onclick="sample()">使用模擬資料開始</button><button onclick="sampleAllStores()">全九店產檔驗收資料</button><button onclick="downloadTemplate()">下載 CSV 欄位範本</button></div></section>
 <section id="settings" class="card hide"><h2 id="settingsTitle">設定</h2><p class="sub">補貨與新品設定分開保存於目前瀏覽器，沒有同步至雲端。</p><div class="row" id="settingFields"></div><h3>配貨優先順序（最高到最低）</h3><div id="priority"></div><div class="row"><button class="primary" onclick="saveSettings()">儲存設定</button><button onclick="setStep('home')">返回</button></div></section>
@@ -4589,7 +4589,9 @@ const directOrderLayout=stores.map(store=>({store,split:newZonePairs[store].leng
 function directOrderHeader(data){
  const norm=x=>String(x??'').replace(/[\s　*（）()]/g,'');
  const candidates=[],problems=[];
- for(let i=0;i<Math.min(40,data.length);i++){
+ const firstProduct=data.findIndex(row=>/^[A-Z0-9]{13}$/i.test(String(row?.[0]??'').trim()));
+ if(firstProduct<0)throw Error('A 欄找不到有效 13 碼品號');
+ for(let i=0;i<firstProduct;i++){
   const row=data[i]||[],labels=Array.from(row,x=>norm(x)),found=[];
   for(let c=0;c<labels.length;c++)if(guideNewStore(labels[c])===stores[0]){
    let pos=c;const layout=[],errors=[];
@@ -4606,15 +4608,16 @@ function directOrderHeader(data){
    if(labels[pos]==='中清')pos++;
    if(guideNewStore(labels[pos])||labels[pos]==='倉庫'||labels[pos]==='陳列'){problems.push('門市區塊末尾有重複或多餘分區');continue}
    // A column is the authoritative SKU source; merged or alternate headers do not determine identity.
-   const meta={sku:0};const patterns={period:/^檔期$/,name:/^(品名|商品名稱)$/,color:/^顏色$/,size:/^(尺寸|尺碼|規格|SIZE)$/i};
+   const meta={sku:0};const patterns={period:/^檔期$/,name:/^(品名|商品名稱)$/,color:/^顏色$/,size:/^(尺寸|尺碼|SIZE)$/i};
    if(!data.slice(i+1).some(r=>/^[A-Z0-9]{13}$/i.test(String(r[0]??'').trim())))errors.push('A 欄找不到有效 13 碼品號');
    for(const [key,re] of Object.entries(patterns)){
-    const matches=[];for(let rr=0;rr<=i;rr++)for(let col=0;col<c;col++)if(re.test(norm(data[rr]?.[col]))&&!matches.includes(col))matches.push(col);
+    const matches=[];for(let rr=0;rr<firstProduct;rr++)for(let col=0;col<c;col++)if(re.test(norm(data[rr]?.[col]))&&!matches.includes(col))matches.push(col);
+    if(key==='size'&&!matches.length)for(let rr=0;rr<firstProduct;rr++)for(let col=0;col<c;col++)if(norm(data[rr]?.[col])==='規格'&&!matches.includes(col))matches.push(col);
     if(matches.length===1)meta[key]=matches[0];
     else if(matches.length>1)errors.push('商品'+key+'表頭重複');
    }
    if(errors.length){problems.push(...errors);continue}
-   candidates.push({header:i,layout,meta});
+   candidates.push({header:i,firstProduct,layout,meta});
   }
  }
  if(candidates.length>1)throw Error('找到多組完整打單表頭，無法唯一辨識，請保留一組');
@@ -4622,7 +4625,7 @@ function directOrderHeader(data){
  return candidates[0];
 }
 function directOrderParse(data,source){
- const {header,layout,meta}=directOrderHeader(data);
+ const {header,firstProduct,layout,meta}=directOrderHeader(data);
  const result=[],seen=new Set(),issues=[],periods=new Set();
  const number=(v,label,errors)=>{
   const raw=String(v??'').trim();
@@ -4630,7 +4633,7 @@ function directOrderParse(data,source){
   if(!/^\d+(?:\.0+)?$/.test(raw)||!Number.isSafeInteger(Number(raw))){errors.push(label+' 不是非負整數');return 0}
   return Number(raw);
  };
- for(let i=header+1;i<data.length;i++){
+ for(let i=firstProduct;i<data.length;i++){
   const row=data[i]||[],raw=String(row[meta.sku]??'').trim(),sku=raw.toUpperCase(),line=row.excelRow||i+1;
   if(!/^[A-Z0-9]{13}$/.test(sku)){
    const hasQty=layout.some(g=>[g.total,g.warehouse,g.display].some(c=>c!==undefined&&String(row[c]??'').trim()!==''&&Number(row[c])!==0));
@@ -4690,11 +4693,12 @@ async function directOrderReadRaw(book,index){
   if(cells.some(x=>String(x||'').trim())){cells.excelRow=Number(row.getAttribute('r'))||undefined;data.push(cells)}
  }
  const rowMap=new Map(data.map(r=>[r.excelRow,r]));
+ const firstProductRow=data.find(r=>/^[A-Z0-9]{13}$/i.test(String(r[0]??'').trim()))?.excelRow??Infinity;
  const colNumber=letters=>[...letters].reduce((n,ch)=>n*26+ch.charCodeAt(0)-64,0)-1;
  for(const merge of Array.from(doc.getElementsByTagNameNS(ns,'mergeCell'))){
   const m=/^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(merge.getAttribute('ref')||'');if(!m)continue;
   const c1=colNumber(m[1]),c2=colNumber(m[3]),r1=Number(m[2]),r2=Number(m[4]);
-  if(c1!==c2||c1===0)continue; // vertical metadata merges only; never replicate SKU or horizontal store headers
+  if(c1!==c2||c1===0||r1<firstProductRow)continue; // never expand merged headers or summary rows
   const value=rowMap.get(r1)?.[c1];if(value===undefined||value==='')continue;
   for(let r=r1+1;r<=r2;r++){const target=rowMap.get(r);if(target&&(target[c1]===undefined||target[c1]===''))target[c1]=value}
  }
