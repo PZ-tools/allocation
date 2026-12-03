@@ -97,7 +97,7 @@
 .new-no-demand-group>td{background:#eeece9!important}.new-no-demand-sku{background:#dedcd9!important}.new-zero-stock-sku{background:#e9dfc9!important}
 .new-zero-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}.new-zero-column{padding:12px 14px;border-radius:9px;min-width:0;overflow-wrap:anywhere}.new-zero-column-stock{background:#f1ebdd}.new-zero-column-demand{background:#eae8e5}.new-zero-column h4{margin:0 0 5px;padding-bottom:9px;border-bottom:1px solid rgba(60,48,36,.12)}.new-zero-column .new-zero-stock-item{border-bottom-color:rgba(60,48,36,.10)}.new-zero-column .new-zero-stock-item:last-child{border-bottom:0;padding-bottom:0}@media(max-width:640px){.new-zero-columns{grid-template-columns:minmax(0,1fr)}}
 .new-entry-paths{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}.new-entry-paths button{text-align:left;padding:16px;display:grid;gap:6px}.new-entry-paths button span{font-size:12px;font-weight:400;line-height:1.5}#newEntryPaths[hidden],#directOrderArea[hidden],#guidedArea[hidden],#newEntry[hidden],#result [hidden]{display:none!important}@media(max-width:560px){.new-entry-paths{grid-template-columns:1fr}}
-</style></head><body><header><div><h1>趴走．效率UPUPUP</h1><small>本機計算・操作測試版 v0.8.50</small></div><span class="badge">⚠ 測試版｜真實資料請先去識別及確認公司授權</span></header><main>
+</style></head><body><header><div><h1>趴走．效率UPUPUP</h1><small>本機計算・操作測試版 v0.8.51</small></div><span class="badge">⚠ 測試版｜真實資料請先去識別及確認公司授權</span></header><main>
 <div class="tabs"><button id="modeRestock" onclick="setMode('restock')">① 補貨</button><button id="modeNew" onclick="setMode('new')">② 新品</button><button onclick="setStep('settings')">⚙ 設定</button></div>
 <section id="home" class="card"><h2 id="modeTitle">選擇配貨作業</h2><div class="sub"><b>上傳請移除機密資訊，只留下貨號、檔期、品名、顏色、尺寸、現貨庫存與必要配貨數</b></div><div class="row"><button class="primary" onclick="sample()">使用模擬資料開始</button><button onclick="sampleAllStores()">全九店產檔驗收資料</button><button onclick="downloadTemplate()">下載 CSV 欄位範本</button></div></section>
 <section id="settings" class="card hide"><h2 id="settingsTitle">設定</h2><p class="sub">補貨與新品設定分開保存於目前瀏覽器，沒有同步至雲端。</p><div class="row" id="settingFields"></div><h3>配貨優先順序（最高到最低）</h3><div id="priority"></div><div class="row"><button class="primary" onclick="saveSettings()">儲存設定</button><button onclick="setStep('home')">返回</button></div></section>
@@ -1375,7 +1375,10 @@ function summaryXlsxBlob(mainRows,detailRows,options={}){
   entries['[Content_Types].xml']=entries['[Content_Types].xml'].replace('</Types>','<Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>');
   entries['xl/workbook.xml']=entries['xl/workbook.xml'].replace('</sheets>','<sheet name="貼雲端" sheetId="3" r:id="rId4"/></sheets>');
   entries['xl/_rels/workbook.xml.rels']=entries['xl/_rels/workbook.xml.rels'].replace('</Relationships>','<Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet3.xml"/></Relationships>');
-  entries['xl/worksheets/sheet3.xml']=summarySheetXml(options.cloudRows).replace(/<pane[^>]*\/>/,'').replace(/ s="1"/g,'');
+  const cloudHeader=[...stores,'中清'];
+  let cloudXml=summarySheetXml([cloudHeader,...options.cloudRows]);
+  cloudXml=cloudXml.replace(/<row r="1"[^>]*>[\s\S]*?<\/row>/,row=>row.replace(/<c r="([A-J])1" s="1"/g,(_,letter)=>'<c r="'+letter+'1" s="'+(15+letter.charCodeAt(0)-65)+'"'));
+  entries['xl/worksheets/sheet3.xml']=cloudXml;
  }
  // All generated summary Excel cells are horizontally and vertically centered.
  let styleXml=entries['xl/styles.xml'];
@@ -1388,6 +1391,10 @@ function summaryXlsxBlob(mainRows,detailRows,options={}){
   '<xf numFmtId="0" fontId="0" fillId="13" borderId="0" xfId="0" applyFill="1"/>'+
   '<xf numFmtId="0" fontId="0" fillId="14" borderId="0" xfId="0" applyFill="1"/></cellXfs>');
  styleXml=styleXml.replace(/<xf([^>]*?)\/>/g,(_,attrs)=>'<xf'+attrs+' applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>');
+ if(options.cloudRows){
+  styleXml=styleXml.replace('<fills count="15">','<fills count="16">').replace('</fills>','<fill><patternFill patternType="solid"><fgColor rgb="FFEEEEEE"/></patternFill></fill></fills>');
+  styleXml=styleXml.replace('<cellXfs count="15">','<cellXfs count="25">').replace('</cellXfs>',Array.from({length:10},(_,i)=>'<xf numFmtId="0" fontId="1" fillId="'+(i===9?15:i+3)+'" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>').join('')+'</cellXfs>');
+ }
  entries['xl/styles.xml']=styleXml;
  const data=Object.entries(entries).map(([name,contents])=>{
   const bytes=enc.encode(contents);
@@ -2209,7 +2216,7 @@ function guideNewDemandTable(data,source){
   for(const {store,c} of header.cols){
    const raw=String(row[c]??'').trim(),original=String(row[originalColumns.get(store)]??'').trim();
    if(original&&!/^\d+$/.test(original)){issue(row.excelRow||r+1,barcode+' '+store+' 原始叫貨數無效');continue}
-   if(!raw){if(Number(original)>0)issue(row.excelRow||r+1,nine+'／'+barcode+'／'+base.color+' '+base.size+'／'+store+'：原始叫貨 '+original+'，營運確認數空白。請補填 Excel 後重新上傳');continue}
+   if(!raw){if(Number(original)>0)issues.push('NEW_CONFIRM_BLANK:'+JSON.stringify({spu:nine,color:base.color,size:base.size,store,sku:barcode}));continue}
    if(!/^\d+$/.test(raw)){issue(row.excelRow||r+1,store+' 營運確認數無效');continue}
    const qty=Number(raw);if(!qty)continue;
    const key=barcode+'|'+store;if(seen.has(key)){issue(row.excelRow||r+1,'重複需求 '+barcode+'／'+store);continue}
@@ -2337,14 +2344,30 @@ function guideFallbackCopy(text){
 }
 function guideAlert(text){const el=document.getElementById('guideNotice');if(el)el.textContent=text}
 function guideIssueLines(message){return String(message||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean)}
+function guideBlankConfirmGroups(lines){
+ const groups=new Map(),other=[];
+ for(const line of lines){
+  if(!line.startsWith('NEW_CONFIRM_BLANK:')){other.push(line);continue}
+  try{
+   const x=JSON.parse(line.slice('NEW_CONFIRM_BLANK:'.length)),key=JSON.stringify([x.spu,x.color]);
+   if(!groups.has(key))groups.set(key,{spu:x.spu,color:x.color,sizes:new Map()});
+   const group=groups.get(key),size=x.size||x.sku;
+   if(!group.sizes.has(size))group.sizes.set(size,new Set());
+   group.sizes.get(size).add(x.store);
+  }catch(e){other.push('營運確認數異常，請重新上傳 Excel')}
+ }
+ return {groups:[...groups.values()],other};
+}
 function guideIssueMarkup(messages){
- const lines=[...new Set(messages.flatMap(guideIssueLines))];
- return lines.length?'<div class="warn"><b>⚠ 資料異常</b><ul style="margin:6px 0 0;padding-left:20px">'+lines.map(e=>'<li>'+esc(e)+'</li>').join('')+'</ul></div>':'';
+ const lines=[...new Set(messages.flatMap(guideIssueLines))],parts=guideBlankConfirmGroups(lines);
+ const blank=parts.groups.length?'<div class="warn"><b>⚠ 營運確認數未填寫</b><p><b>請補填 Excel 後重新上傳</b></p>'+parts.groups.map(g=>'<div style="margin-top:12px">'+esc(g.spu+(g.color?'｜'+g.color:''))+'<ul style="margin:5px 0;padding-left:20px">'+[...g.sizes].map(([size,set])=>'<li>'+esc(size+'：'+stores.filter(st=>set.has(st)).join('、'))+'</li>').join('')+'</ul></div>').join('')+'</div>':'';
+ const other=parts.groups.length?parts.other.filter(e=>!e.endsWith('.xlsx')&&!e.endsWith('.csv')&&e!=='本次日期工作表無法辨識需求'&&!/^\d{4}[_-][A-Za-z0-9]+$/.test(e)):parts.other;
+ return blank+(other.length?'<div class="warn"><b>⚠ 資料異常</b><ul style="margin:6px 0 0;padding-left:20px">'+other.map(e=>'<li>'+esc(e)+'</li>').join('')+'</ul></div>':'');
 }
 function guideDemandIssues(){
  const files=importState.demand,warnings=[],keys=new Set();
  for(const f of files){
-  if(f.issue)warnings.push(mode==='restock'?restockFileIssueText(f):f.name+'\n'+f.issue);
+  if(f.issue)warnings.push(mode==='restock'?restockFileIssueText(f):f.issue.includes('NEW_CONFIRM_BLANK:')?f.issue:f.name+'\n'+f.issue);
   else if(f.selected==='')warnings.push(f.name+' 尚未選擇工作表');
   else if(f.book&&(mode==='restock'?(!f.arrivalParts?.length||f.arrivalParts.some(p=>!guideBrandMatch(p.name,f.name))):!guideSameDate(f.sheets?.[Number(f.selected)]?.name)))
    warnings.push(f.name+'：工作表不符合本次日期／品牌');
@@ -2477,6 +2500,7 @@ async function guideAutoChoose(file){
   }
   file.selected='';file.entries=[];
   file.issue=valid.length>1?'同日期有多個可辨識工作表，請手動選擇':
+   candidates.length===1&&issues.some(x=>x.includes('NEW_CONFIRM_BLANK:'))?issues.join('\n').split('\n').slice(1).join('\n'):
    '本次日期工作表無法辨識需求'+(issues.length?'\n'+issues.join('\n'):'');
   return;
  }
@@ -4505,6 +4529,20 @@ function renderAuditedRestockLine(){
   return false;
  }
 }
+function renderCanonicalNewLine(){
+ const host=document.getElementById('lineAll'),warn=document.getElementById('lineWarning');
+ if(!host)return;
+ try{
+  const date=currentPeriodISO(),label=date.slice(5,7)+date.slice(8,10),sections=[];
+  for(const store of stores){
+   const index=stores.indexOf(store),totals=new Map();
+   for(const row of rows){const q=Number(row.qty[index]||0);if(!q)continue;const info=zoneForSKU(row,store);if(!info.verified||Object.values(info.values).reduce((n,v)=>n+Number(v||0),0)!==q)throw Error(store+' '+row.sku+' 分區數量尚未核對');for(const [zone,n] of Object.entries(info.values))totals.set(zone,(totals.get(zone)||0)+Number(n));}
+   const lines=(newZonePairs[store]||[]).filter(zone=>Number(totals.get(zone)||0)>0).map(zone=>orderFileStem(store,zone,label,'新品')+'(共'+totals.get(zone)+'件)');
+   if(lines.length)sections.push(lines.join('\n')+'\n\n'+displayDateAndTime(lineDefs[store]?.sun?.time||'(日)'));
+  }
+  host.value=sections.join('\n-\n');if(warn){warn.textContent='';warn.style.display='none'}
+ }catch(e){host.value='';if(warn){warn.textContent='⚠ '+e.message;warn.style.display='block'}}
+}
 const resultLineBase=renderLineNotices;
 renderLineNotices=function(){
  if(step!=='result')return;
@@ -4519,7 +4557,7 @@ renderLineNotices=function(){
    restockCurrentLine=restockLineCustomMatches()?restockLineCustom.text:restockLineDefault;
    host.value=restockBatchNumber>1?restockCombineLine(restockCurrentLine,restockBatchHistory.filter(x=>x.number<restockBatchNumber)):restockCurrentLine;
   }
- }else resultLineBase();
+ }else renderCanonicalNewLine();
  restockLineEditUI();
  const copy=document.querySelector('.result-copy');if(copy)copy.disabled=!document.getElementById('lineAll').value.trim();
  const order=mode==='restock'?(restockArrivalConfig.orderDate||guided.date):currentPeriodISO();
