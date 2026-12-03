@@ -97,7 +97,7 @@
 .new-no-demand-group>td{background:#eeece9!important}.new-no-demand-sku{background:#dedcd9!important}.new-zero-stock-sku{background:#e9dfc9!important}
 .new-zero-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}.new-zero-column{padding:12px 14px;border-radius:9px;min-width:0;overflow-wrap:anywhere}.new-zero-column-stock{background:#f1ebdd}.new-zero-column-demand{background:#eae8e5}.new-zero-column h4{margin:0 0 5px;padding-bottom:9px;border-bottom:1px solid rgba(60,48,36,.12)}.new-zero-column .new-zero-stock-item{border-bottom-color:rgba(60,48,36,.10)}.new-zero-column .new-zero-stock-item:last-child{border-bottom:0;padding-bottom:0}@media(max-width:640px){.new-zero-columns{grid-template-columns:minmax(0,1fr)}}
 .new-entry-paths{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}.new-entry-paths button{text-align:left;padding:16px;display:grid;gap:6px}.new-entry-paths button span{font-size:12px;font-weight:400;line-height:1.5}#newEntryPaths[hidden],#directOrderArea[hidden],#guidedArea[hidden],#newEntry[hidden],#result [hidden]{display:none!important}@media(max-width:560px){.new-entry-paths{grid-template-columns:1fr}}
-</style></head><body><header><div><h1>趴走．效率UPUPUP</h1><small>本機計算・操作測試版 v0.8.54</small></div><span class="badge">⚠ 測試版｜真實資料請先去識別及確認公司授權</span></header><main>
+</style></head><body><header><div><h1>趴走．效率UPUPUP</h1><small>本機計算・操作測試版 v0.8.55</small></div><span class="badge">⚠ 測試版｜真實資料請先去識別及確認公司授權</span></header><main>
 <div class="tabs"><button id="modeRestock" onclick="setMode('restock')">① 補貨</button><button id="modeNew" onclick="setMode('new')">② 新品</button><button onclick="setStep('settings')">⚙ 設定</button></div>
 <section id="home" class="card"><h2 id="modeTitle">選擇配貨作業</h2><div class="sub"><b>上傳請移除機密資訊，只留下貨號、檔期、品名、顏色、尺寸、現貨庫存與必要配貨數</b></div><div class="row"><button class="primary" onclick="sample()">使用模擬資料開始</button><button onclick="sampleAllStores()">全九店產檔驗收資料</button><button onclick="downloadTemplate()">下載 CSV 欄位範本</button></div></section>
 <section id="settings" class="card hide"><h2 id="settingsTitle">設定</h2><p class="sub">補貨與新品設定分開保存於目前瀏覽器，沒有同步至雲端。</p><div class="row" id="settingFields"></div><h3>配貨優先順序（最高到最低）</h3><div id="priority"></div><div class="row"><button class="primary" onclick="saveSettings()">儲存設定</button><button onclick="setStep('home')">返回</button></div></section>
@@ -4538,7 +4538,7 @@ function renderCanonicalNewLine(){
    const index=stores.indexOf(store),totals=new Map();
    for(const row of rows){const q=Number(row.qty[index]||0);if(!q)continue;const info=zoneForSKU(row,store);if(!info.verified||Object.values(info.values).reduce((n,v)=>n+Number(v||0),0)!==q)throw Error(store+' '+row.sku+' 分區數量尚未核對');for(const [zone,n] of Object.entries(info.values))totals.set(zone,(totals.get(zone)||0)+Number(n));}
    const lines=(newZonePairs[store]||[]).filter(zone=>Number(totals.get(zone)||0)>0).map(zone=>orderFileStem(store,zone,label,'新品')+'(共'+totals.get(zone)+'件)');
-   if(lines.length)sections.push(lines.join('\n')+(store==='信義'?'\n1225-':'')+'\n\n'+displayDateAndTime(lineDefs[store]?.sun?.time||'(日)'));
+   if(lines.length)sections.push(lines.join('\n\n')+(store==='信義'?'\n1225-':'')+'\n\n'+displayDateAndTime(lineDefs[store]?.sun?.time||'(日)'));
   }
   host.value=sections.join('\n-\n');if(warn){warn.textContent='';warn.style.display='none'}
  }catch(e){host.value='';if(warn){warn.textContent='⚠ '+e.message;warn.style.display='block'}}
@@ -4606,10 +4606,10 @@ function directOrderHeader(data){
    if(labels[pos]==='中清')pos++;
    if(guideNewStore(labels[pos])||labels[pos]==='倉庫'||labels[pos]==='陳列'){problems.push('門市區塊末尾有重複或多餘分區');continue}
    // A column is the authoritative SKU source; merged or alternate headers do not determine identity.
-   const meta={sku:0};const patterns={period:/^檔期$/,name:/^(品名|商品名稱)$/,color:/^顏色$/,size:/^(尺寸|尺碼)$/};
+   const meta={sku:0};const patterns={period:/^檔期$/,name:/^(品名|商品名稱)$/,color:/^顏色$/,size:/^(尺寸|尺碼|規格|SIZE)$/i};
    if(!data.slice(i+1).some(r=>/^[A-Z0-9]{13}$/i.test(String(r[0]??'').trim())))errors.push('A 欄找不到有效 13 碼品號');
    for(const [key,re] of Object.entries(patterns)){
-    const matches=[];for(let col=0;col<c;col++)if(re.test(labels[col]))matches.push(col);
+    const matches=[];for(let rr=0;rr<=i;rr++)for(let col=0;col<c;col++)if(re.test(norm(data[rr]?.[col]))&&!matches.includes(col))matches.push(col);
     if(matches.length===1)meta[key]=matches[0];
     else if(matches.length>1)errors.push('商品'+key+'表頭重複');
    }
@@ -4652,8 +4652,10 @@ function directOrderParse(data,source){
   }
   const period=parsePeriodISO(String(row[meta.period]??'').trim());
   if(period)periods.add(period);
+  const name=String(row[meta.name]??'').trim(),color=String(row[meta.color]??'').trim(),size=String(row[meta.size]??'').trim();
+  if(qty[stores.indexOf('信義')]>0&&(!name||!size))errors.push('信義打單缺少'+(!name?'品名':'')+(!name&&!size?'、':'')+(!size?'尺寸／規格':''));
   if(errors.length)issues.push('第 '+line+' 列｜'+sku+'：'+errors.join('；'));
-  result.push({sku,spu:sku.slice(0,9),period:period||'',name:String(row[meta.name]??''),color:String(row[meta.color]??''),size:String(row[meta.size]??''),stock:0,demand:qty.slice(),qty,zoneManual,blocked:false,source,sourceRow:line});
+  result.push({sku,spu:sku.slice(0,9),period:period||'',name,color,size,stock:0,demand:qty.slice(),qty,zoneManual,blocked:false,source,sourceRow:line});
  }
  if(issues.length)throw Error(issues.join('\n'));
  if(!result.length)throw Error('沒有有效的 13 碼商品資料');
@@ -4686,6 +4688,15 @@ async function directOrderReadRaw(book,index){
    cells[i]=type==='s'?(book.shared[Number(v)]||''):type==='inlineStr'?(cell.getElementsByTagNameNS(ns,'is')[0]?.textContent||''):formula&&(!node||v==='')?'#未計算公式':String(v);
   }
   if(cells.some(x=>String(x||'').trim())){cells.excelRow=Number(row.getAttribute('r'))||undefined;data.push(cells)}
+ }
+ const rowMap=new Map(data.map(r=>[r.excelRow,r]));
+ const colNumber=letters=>[...letters].reduce((n,ch)=>n*26+ch.charCodeAt(0)-64,0)-1;
+ for(const merge of Array.from(doc.getElementsByTagNameNS(ns,'mergeCell'))){
+  const m=/^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(merge.getAttribute('ref')||'');if(!m)continue;
+  const c1=colNumber(m[1]),c2=colNumber(m[3]),r1=Number(m[2]),r2=Number(m[4]);
+  if(c1!==c2||c1===0)continue; // vertical metadata merges only; never replicate SKU or horizontal store headers
+  const value=rowMap.get(r1)?.[c1];if(value===undefined||value==='')continue;
+  for(let r=r1+1;r<=r2;r++){const target=rowMap.get(r);if(target&&(target[c1]===undefined||target[c1]===''))target[c1]=value}
  }
  return data;
 }
@@ -4737,7 +4748,9 @@ function directOrderConfirm(){
  document.getElementById('missing').innerHTML='';
  document.getElementById('resultTemplates').open=false;
  document.getElementById('exportStatus').textContent='';
- directOrderResultUI();
+ document.getElementById('resultLineBody').hidden=true;
+ document.querySelector('.result-line-toggle').setAttribute('aria-expanded','false');document.getElementById('resultLineLabel').textContent='展開';document.getElementById('resultLineArrow').className='is-down';
+ setupArrivalSelector();directOrderResultUI();
 }
 function directOrderResultUI(){
  const direct=mode==='new'&&newEntryPath==='direct',result=document.getElementById('result');
@@ -4746,7 +4759,7 @@ function directOrderResultUI(){
  const back=document.getElementById('resultPreview');
  if(back){back.textContent=direct?'返回數量確認':'返回預覽';back.onclick=()=>setStep(direct?'home':'work')}
  const summary=result.querySelector('button[onclick="downloadResult()"]');if(summary)summary.hidden=direct;
- const line=document.getElementById('resultLineBody')?.parentElement;if(line)line.hidden=direct;
+ const line=document.getElementById('resultLineBody')?.parentElement;if(line)line.hidden=false;
  if(direct){document.getElementById('resultSummary').insertAdjacentHTML('beforeend','<p class="sub">沿用來源 Excel 的倉庫／陳列件數，未執行自動配貨。</p>');document.getElementById('resultFooter').hidden=true;document.getElementById('restockBatchResult').hidden=true}
 }
 function newEntryPathUI(){
