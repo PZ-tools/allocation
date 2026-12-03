@@ -95,7 +95,7 @@
  .new-review-panel{border:1px solid #e4ded7;border-radius:10px;margin:10px 0;background:#fff}.new-review-panel>summary,.new-review-toggle{padding:13px 14px;cursor:pointer}.new-review-panel>summary .sub{margin-left:12px}.new-review-body{padding:0 14px 14px}.new-review-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;text-align:left;color:inherit;font-size:inherit}.new-zero-stock-item{padding:9px 0;border-bottom:1px solid #eee}.new-zero-stock-item:last-child{border:0}.new-zero-stock-group>td{background:#f1ebdd!important}.new-meta-right{margin-left:auto}.new-workbench .tablebox[hidden],.new-workbench #newStoreJump[hidden]{display:none!important}
 .new-other-reason{display:block;width:100%;min-width:120px;margin-top:6px;box-sizing:border-box}.new-other-reason[hidden]{display:none!important}
 .new-no-demand-group>td{background:#eeece9!important}.new-no-demand-sku{background:#dedcd9!important}.new-zero-stock-sku{background:#e9dfc9!important}
-</style></head><body><header><div><h1>趴走．效率UPUPUP</h1><small>本機計算・操作測試版 v0.8.45</small></div><span class="badge">⚠ 測試版｜真實資料請先去識別及確認公司授權</span></header><main>
+</style></head><body><header><div><h1>趴走．效率UPUPUP</h1><small>本機計算・操作測試版 v0.8.46</small></div><span class="badge">⚠ 測試版｜真實資料請先去識別及確認公司授權</span></header><main>
 <div class="tabs"><button id="modeRestock" onclick="setMode('restock')">① 補貨</button><button id="modeNew" onclick="setMode('new')">② 新品</button><button onclick="setStep('settings')">⚙ 設定</button></div>
 <section id="home" class="card"><h2 id="modeTitle">選擇配貨作業</h2><div class="sub"><b>上傳請移除機密資訊，只留下貨號、檔期、品名、顏色、尺寸、現貨庫存與必要配貨數</b></div><div class="row"><button class="primary" onclick="sample()">使用模擬資料開始</button><button onclick="sampleAllStores()">全九店產檔驗收資料</button><button onclick="downloadTemplate()">下載 CSV 欄位範本</button></div></section>
 <section id="settings" class="card hide"><h2 id="settingsTitle">設定</h2><p class="sub">補貨與新品設定分開保存於目前瀏覽器，沒有同步至雲端。</p><div class="row" id="settingFields"></div><h3>配貨優先順序（最高到最低）</h3><div id="priority"></div><div class="row"><button class="primary" onclick="saveSettings()">儲存設定</button><button onclick="setStep('home')">返回</button></div></section>
@@ -1327,6 +1327,38 @@ function summarySheetXml(records,opts={}){
   '<cols>'+widths+'</cols><sheetData>'+cellRows+'</sheetData>'+
   (merges?'<mergeCells count="'+opts.merges.length+'">'+merges+'</mergeCells>':'')+'</worksheet>';
 }
+function newCloudPasteRows(source=importState.demand.flatMap(f=>f.entries),allocated=rows){
+ const byRow=new Map(),bySku=new Map(),actual=new Map();
+ for(const r of allocated){if(actual.has(r.sku))throw Error('貼雲端：配貨 SKU 重複 '+r.sku);actual.set(r.sku,r)}
+ const sources=new Set(source.map(r=>r.source));
+ if(sources.size!==1)throw Error('貼雲端：須使用單一原始雲端工作表，避免貼錯列');
+ for(const d of source){
+  const row=Number(d.cloudRow);
+  if(!Number.isInteger(row)||row<6)throw Error('貼雲端：缺少原始 Excel 列號 '+d.sku);
+  if(byRow.has(row)&&byRow.get(row)!==d.sku)throw Error('貼雲端：原始列號衝突 '+row);
+  if(bySku.has(d.sku)&&bySku.get(d.sku)!==row)throw Error('貼雲端：SKU 重複 '+d.sku);
+  byRow.set(row,d.sku);bySku.set(d.sku,row);
+ }
+ if(!byRow.size)throw Error('貼雲端：沒有可核對的雲端商品列');
+ const last=Math.max(...byRow.keys()),result=[];
+ const cloudStores=['信義','西門','ATT','文心','南西','光復','民族','板橋','大隆','中清'];
+ for(let row=6;row<=last;row++){
+  const sku=byRow.get(row);
+  if(!sku){result.push(Array(10).fill(''));continue}
+  const item=actual.get(sku);if(!item)throw Error('貼雲端：缺少配貨 SKU '+sku);
+  result.push(cloudStores.map(store=>{
+   if(store==='中清')return 0;
+   const i=stores.indexOf(store);if(i<0)throw Error('貼雲端：門市欄位異常 '+store);
+   const qty=Number(item.qty[i]||0);if(!Number.isInteger(qty)||qty<0)throw Error('貼雲端：配貨數異常 '+sku);
+   return qty;
+  }));
+ }
+ const unmatched=allocated.filter(r=>!bySku.has(r.sku));
+ if(unmatched.some(r=>r.qty.some(q=>Number(q)>0)))throw Error('貼雲端：有實際配貨 SKU 不在原始雲端表，禁止輸出');
+ const sum=result.flat().reduce((a,b)=>a+Number(b||0),0),total=allocated.reduce((a,r)=>a+r.qty.reduce((n,q)=>n+Number(q||0),0),0);
+ if(sum!==total)throw Error('貼雲端：件數合計不一致');
+ return result;
+}
 function summaryXlsxBlob(mainRows,detailRows,options={}){
  const entries={
   '[Content_Types].xml':'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>',
@@ -1337,6 +1369,12 @@ function summaryXlsxBlob(mainRows,detailRows,options={}){
   'xl/worksheets/sheet1.xml':summarySheetXml(mainRows,{headerLimit:4,storeCols:3}),
   'xl/worksheets/sheet2.xml':summarySheetXml(detailRows,options.floorSummary?{storeSummary:true,columnStores:options.floorSummary.columnStores,merges:options.floorSummary.merges}:options.storeSummary?{storeCols:1,storeSummary:true}:options.confirmation?{confirmation:true,headerLimit:2,merges:options.merges||[]}:{storeField:detailRows[0]?.[0]==='門市'?0:2})
  };
+ if(options.cloudRows){
+  entries['[Content_Types].xml']=entries['[Content_Types].xml'].replace('</Types>','<Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>');
+  entries['xl/workbook.xml']=entries['xl/workbook.xml'].replace('</sheets>','<sheet name="貼雲端" sheetId="3" r:id="rId4"/></sheets>');
+  entries['xl/_rels/workbook.xml.rels']=entries['xl/_rels/workbook.xml.rels'].replace('</Relationships>','<Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet3.xml"/></Relationships>');
+  entries['xl/worksheets/sheet3.xml']=summarySheetXml(options.cloudRows).replace(/<pane[^>]*\/>/,'').replace(/ s="1"/g,'');
+ }
  // All generated summary Excel cells are horizontally and vertically centered.
  let styleXml=entries['xl/styles.xml'];
  styleXml=styleXml.replace('<fills count="12">','<fills count="15">').replace('</fills>',
@@ -1866,8 +1904,8 @@ function makeImportRows(){
   availabilityByColor.set(key,d.availableQty);
  }
  const batchSpus=new Set([...t.meta.values()].map(m=>m.spu||m.sku.slice(0,9)));
- const expected=new Set(t.demands.keys());
- if(mode==='new')for(const [sku,stock] of t.stocks){if(batchSpus.has(stock.spu||sku.slice(0,9)))expected.add(sku)}
+ const expected=new Set(mode==='new'?t.stocks.keys():t.demands.keys());
+ if(mode==='new')for(const sku of t.demands.keys())if(!expected.has(sku))throw Error('缺少庫存：'+sku);
  const output=[...expected].map(sku=>{
   const entries=t.demands.get(sku)||[],stock=t.stocks.get(sku),meta=t.meta.get(sku)||stock;
   if(!stock)throw Error('缺少庫存：'+sku);
@@ -2157,7 +2195,7 @@ function guideNewDemandTable(data,source){
    size:sizeCol<0?'':String(row[sizeCol]??'').trim(),
    name:nameCol<0?'':String(row[nameCol]??'').trim(),
    color:colorCol<0?'':String(row[colorCol]??'').trim(),
-   period:targetPeriod,originalPeriod:period,source};
+   period:targetPeriod,originalPeriod:period,source,cloudRow:row.excelRow||r+1};
   let hasDemand=false;
   for(const {store,c} of header.cols){
    const raw=String(row[c]??'').trim();if(!raw)continue;
@@ -2247,8 +2285,10 @@ impStockTable=function(data,source){
  if(skuIndex<0||stockCol<0)throw Error(source+'：找不到庫存貨號或數量欄');
  const out=[];
  for(const row of records){
-  const sku=String(row[skuIndex]??'').trim();if(!sku)continue;
+  const rawSku=String(row[skuIndex]??'').trim();if(!rawSku)continue;
+  const sku=mode==='new'?rawSku.toUpperCase():rawSku;
   const val=String(row[stockCol]??'').trim();
+  if(mode==='new'&&(!/^[A-Z0-9]{13}$/.test(sku)||!val))throw Error(source+'：庫存品號或數量異常 '+sku);
   if(!val)continue;
   const qty=impWhole(val,'庫存 '+sku);
   const nine=guide9(row,head,sku);
@@ -3731,22 +3771,23 @@ function newCompareNineCode(x,y){
   Number(a[3])-Number(b[3])||String(x).localeCompare(String(y),'en');
  return String(x).localeCompare(String(y),'en',{numeric:true,sensitivity:'base'});
 }
-function newZeroStockGroups(){
+function newZeroStockGroups(predicate=newNoStock){
  const grouped=new Map();
  for(const row of rows){if(!grouped.has(row.spu))grouped.set(row.spu,[]);grouped.get(row.spu).push(row)}
- return [...grouped].filter(([,items])=>items.some(newNoStock)).sort(([a],[b])=>newCompareNineCode(a,b)).map(([code,items])=>{
-  if(items.every(newNoStock))return {code,name:items[0].name||'',scope:'全款'};
+ return [...grouped].filter(([,items])=>items.some(predicate)).sort(([a],[b])=>newCompareNineCode(a,b)).map(([code,items])=>{
+  if(items.every(predicate))return {code,name:items[0].name||'',scope:'全款'};
   const colors=new Map();
   for(const item of items){const color=String(item.color||'');if(!colors.has(color))colors.set(color,[]);colors.get(color).push(item)}
   const scopes=[];
-  for(const [color,variants] of colors){const missing=variants.filter(newNoStock);if(!missing.length)continue;
+  for(const [color,variants] of colors){const missing=variants.filter(predicate);if(!missing.length)continue;
    scopes.push(missing.length===variants.length?(color||'全色'):(color?color+' ':'')+missing.map(x=>x.size||x.sku).join('／'))}
   return {code,name:items[0].name||'',scope:scopes.join('、')};
  });
 }
 function newNoStockMarkup(){
- const groups=newZeroStockGroups();
- return '<details class="new-review-panel" data-new-no-stock '+(newNoStockExpanded?'open':'')+' ontoggle="newNoStockExpanded=this.open"><summary><b>01｜0 庫存商品</b><span class="sub">'+groups.length+' 款／'+rows.filter(newNoStock).length+' SKU</span></summary><div class="new-review-body">'+(groups.length?groups.map(g=>'<div class="new-zero-stock-item"><b>'+esc(g.code)+'</b><div>'+esc(g.name)+'｜'+esc(g.scope)+'</div></div>').join(''):'無')+'</div></details>';
+ const stockGroups=newZeroStockGroups(),demandGroups=newZeroStockGroups(newNoDemand);
+ const list=groups=>groups.length?groups.map(g=>'<div class="new-zero-stock-item"><b>'+esc(g.code)+'</b><div>'+esc(g.name)+'｜'+esc(g.scope)+'</div></div>').join(''):'<p class="sub">無</p>';
+ return '<details class="new-review-panel" data-new-no-stock '+(newNoStockExpanded?'open':'')+' ontoggle="newNoStockExpanded=this.open"><summary><b>01｜0 庫存／0 叫貨商品</b><span class="sub">0 庫存 '+rows.filter(newNoStock).length+' SKU｜0 叫貨 '+rows.filter(newNoDemand).length+' SKU</span></summary><div class="new-review-body"><h4>0 庫存商品（'+stockGroups.length+' 款）</h4>'+list(stockGroups)+'<hr><h4>0 叫貨商品（'+demandGroups.length+' 款）</h4>'+list(demandGroups)+'</div></details>';
 }
 function newApplyPanelVisibility(){
  const host=document.getElementById('work');if(!host)return;
@@ -4185,7 +4226,8 @@ downloadResult=function(){
   ];
   const storeSummary=newStoreQuantitySummary();
   const output=allocationDownloadName('配貨總覽',exportDateYMD());
-  downloadWorkbook(summaryXlsxBlob(mainRows,storeSummary,{storeSummary:true}),output);
+  const cloudRows=allocationTestOnly?null:newCloudPasteRows();
+  downloadWorkbook(summaryXlsxBlob(mainRows,storeSummary,{storeSummary:true,cloudRows}),output);
  }catch(error){alert('新品配貨總覽 Excel 匯出停止：'+error.message)}
 };
 
