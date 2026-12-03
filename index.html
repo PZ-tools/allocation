@@ -92,7 +92,7 @@
  .result-panel{border:1px solid #e4dcd4;border-radius:12px;overflow:hidden}.result-section+.result-section{border-top:1px solid #e8e1da}.result-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 20px;min-height:58px;font-size:15px}.result-heading b{font-weight:700}.result-content{padding:0 20px 20px}.result-content[hidden],.result-section[hidden],.result-footer[hidden]{display:none!important}.result-heading summary{cursor:pointer}.result-section summary{cursor:pointer;list-style:none}.result-section summary::-webkit-details-marker{display:none}.result-cue:before{content:'展開';font-size:13px;color:#756b64}.result-cue:after{content:'⌄';display:inline-block;margin-left:8px;border:1px solid #d4c6bb;border-radius:6px;padding:2px 7px;background:#f8f4ef}.result-section[open] .result-cue:before{content:'收合'}.result-section[open] .result-cue:after{content:'⌃'}.result-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.result-metric{background:#f8f6f3;border-radius:8px;padding:14px}.result-metric strong{display:block;font-size:25px;margin-top:5px;font-variant-numeric:tabular-nums}.result-downloads{margin:0}.result-line-toggle{border:0;padding:0;background:none;display:flex;align-items:center;gap:10px;text-align:left}.result-copy{font-size:13px}.result-arrow{color:#756b64}.result-footer{justify-content:space-between;margin:18px 0 0}.result-footer button{min-width:100px}#lineAll{width:100%;font-family:ui-monospace,monospace;font-size:13px;line-height:1.7;border:1px solid #e4dcd4;border-radius:8px;padding:12px;resize:vertical;background:#faf8f6;margin-top:12px}.restock-setting-state{display:inline-block;background:#efefef;color:#6b6662;font-size:11px;font-weight:500;padding:3px 8px;border-radius:5px;margin-left:8px}.result-verified{font-size:13px;margin:12px 0 0}@media(max-width:600px){.result-heading{padding:14px 12px;flex-wrap:wrap}.result-content{padding:0 12px 14px}.result-metric{padding:10px}.result-metric strong{font-size:21px}}
 .guide-upload.restock-stock-upload{min-height:164px;padding:26px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#faf8f6;border:2px dashed #d8cbc0;font-weight:600;cursor:pointer}.restock-stock-upload:before{content:'📄';font-size:30px;line-height:1}.restock-stock-upload input{margin:0;width:min(100%,430px);padding:12px;cursor:pointer}
 .result-line-actions{display:flex;align-items:center;justify-content:flex-end;gap:14px;margin-left:auto;flex-wrap:wrap}.result-line-toggle{display:inline-flex;align-items:center;gap:7px;color:#655b53;font-size:13px;font-weight:500;white-space:nowrap}.result-line-toggle:focus-visible{outline:2px solid #82684f;outline-offset:3px}.result-template-label:before{content:'展開'}#resultTemplates[open] .result-template-label:before{content:'收合'}.restock-collapse-arrow .result-template-chevron{transform:translateY(-2px) rotate(45deg)}#resultTemplates[open] .result-template-chevron{transform:translateY(2px) rotate(225deg)}
-</style></head><body><header><div><h1>趴走．效率UPUPUP</h1><small>本機計算・操作測試版 v0.8.38</small></div><span class="badge">⚠ 測試版｜真實資料請先去識別及確認公司授權</span></header><main>
+</style></head><body><header><div><h1>趴走．效率UPUPUP</h1><small>本機計算・操作測試版 v0.8.39</small></div><span class="badge">⚠ 測試版｜真實資料請先去識別及確認公司授權</span></header><main>
 <div class="tabs"><button id="modeRestock" onclick="setMode('restock')">① 補貨</button><button id="modeNew" onclick="setMode('new')">② 新品</button><button onclick="setStep('settings')">⚙ 設定</button></div>
 <section id="home" class="card"><h2 id="modeTitle">選擇配貨作業</h2><div class="sub"><b>上傳請移除機密資訊，只留下貨號、檔期、品名、顏色、尺寸、現貨庫存與必要配貨數</b></div><div class="row"><button class="primary" onclick="sample()">使用模擬資料開始</button><button onclick="sampleAllStores()">全九店產檔驗收資料</button><button onclick="downloadTemplate()">下載 CSV 欄位範本</button></div></section>
 <section id="settings" class="card hide"><h2 id="settingsTitle">設定</h2><p class="sub">補貨與新品設定分開保存於目前瀏覽器，沒有同步至雲端。</p><div class="row" id="settingFields"></div><h3>配貨優先順序（最高到最低）</h3><div id="priority"></div><div class="row"><button class="primary" onclick="saveSettings()">儲存設定</button><button onclick="setStep('home')">返回</button></div></section>
@@ -100,7 +100,7 @@
 <section id="result" class="card hide"><h2>配貨結果總覽</h2><div class="result-panel">
 <details id="resultTemplates" class="result-section"><summary class="result-heading"><b>00｜打單公版設定</b><span class="restock-collapse-cue"><span class="result-template-label"></span><span class="restock-collapse-arrow"><i class="result-template-chevron"></i></span></span></summary><div class="result-content"><div class="row"><label><b>首次設定／更換兩份公版（xlsx）</b> <input id="originalTemplates" type="file" accept=".xlsx" multiple onchange="inspectOriginalTemplates(event)"></label><button type="button" onclick="clearLocalTemplates()">清除範本</button></div><div id="templateInfo" class="sub">正在檢查本機已保存的範本…</div></div></details>
 <div class="result-section"><div class="result-heading"><b>01｜配貨確認</b></div><div class="result-content"><div id="resultSummary"></div><div id="zoneSummary" style="display:none"></div><div id="zoneEditor"></div><div id="missing"></div></div></div>
-<div class="result-section"><div class="result-heading"><b>02｜打單資料下載</b></div><div class="result-content"><div class="row result-downloads"><button id="resultPreview" onclick="setStep('work')">返回預覽</button><button onclick="downloadResult()">匯出配貨總覽 Excel</button><button class="primary" onclick="downloadTemplateBasedFiles()">下載全門市打單 Excel ZIP</button></div><div id="exportStatus" class="sub"></div></div></div>
+<div class="result-section"><div class="result-heading"><b>02｜打單資料下載</b></div><div class="result-content"><div class="row result-downloads"><button id="resultPreview" onclick="setStep('work')">返回預覽</button><button onclick="downloadResult()">匯出配貨總覽 Excel</button><button id="downloadAllOrders" class="primary" onclick="downloadTemplateBasedFiles()">下載全門市打單 Excel ZIP</button></div><div id="exportStatus" class="sub"></div></div></div>
 <div class="result-section"><div class="result-heading"><b>03｜LINE 到貨資訊</b><div class="result-line-actions"><button class="result-copy" onclick="copyAllLine()">複製全部門市 LINE 資訊</button><button type="button" class="result-line-toggle restock-collapse-cue" aria-expanded="false" aria-controls="resultLineBody" onclick="toggleResultLine()"><span id="resultLineLabel">展開</span><span class="restock-collapse-arrow"><i id="resultLineArrow" class="is-down"></i></span></button></div></div>
 <div id="resultLineBody" class="result-content" hidden><div class="row"><span>打單日期　<b id="resultOrderDate"></b></span></div><div id="resultArrivalDates" class="sub"></div>
 <div id="lineDayWrap" hidden style="display:none!important"><select id="lineBatch"><option value="wed">週三</option><option value="thu">週四</option><option value="fri">週五</option><option value="sun">週日</option></select><input id="lineDate" type="date"></div>
@@ -381,40 +381,68 @@ approve=function(){previousApproveLine();if(step==='result'){document.getElement
 /* 原始範本只儲存在本裝置瀏覽器的 IndexedDB，沒有任何上傳。 */
 const originalTemplateFiles = new Map();
 const templateDbName = 'pz-allocation-local-templates-v1';
-let templateReadyPromise;
+const templateSaved = new Set(),templateErrors=new Map();
+let templateReadyPromise,templateBusy=false;
 function openTemplateDb(){
  return new Promise((resolve,reject)=>{
   if(!('indexedDB' in window)){reject(new Error('此瀏覽器不支援本機範本保存'));return}
-  const r=indexedDB.open(templateDbName,1);
+  const r=indexedDB.open(templateDbName,1);let settled=false;
+  const fail=err=>{if(settled)return;settled=true;clearTimeout(timer);reject(err||new Error('本機資料庫開啟失敗'))};
+  const timer=setTimeout(()=>fail(new Error('本機資料庫開啟逾時')),10000);
   r.onupgradeneeded=()=>{const db=r.result;if(!db.objectStoreNames.contains('templates'))db.createObjectStore('templates')};
-  r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);
+  r.onsuccess=()=>{if(settled){r.result.close();return}settled=true;clearTimeout(timer);resolve(r.result)};
+  r.onerror=()=>fail(r.error);
+  r.onblocked=()=>fail(new Error('本機資料庫被其他分頁阻擋'));
  });
 }
 function localTemplateOperation(type,key,value){
  return openTemplateDb().then(db=>new Promise((resolve,reject)=>{
-  const tx=db.transaction('templates',type==='get'?'readonly':'readwrite');
-  const st=tx.objectStore('templates');
-  const req=type==='put'?st.put(value,key):type==='clear'?st.clear():st.get(key);
-  req.onsuccess=()=>resolve(req.result);
-  req.onerror=()=>reject(req.error);
-  tx.oncomplete=()=>db.close();
-  tx.onerror=()=>{db.close();reject(tx.error)};
+  let tx,result,settled=false;
+  const finish=(ok,val)=>{if(settled)return;settled=true;clearTimeout(timer);db.close();ok?resolve(val):reject(val||new Error('本機儲存交易失敗'))};
+  const timer=setTimeout(()=>{try{tx?.abort()}catch(e){}finish(false,new Error('本機儲存交易逾時'))},10000);
+  try{
+   tx=db.transaction('templates',type==='get'?'readonly':'readwrite');
+   tx.oncomplete=()=>finish(true,result);
+   tx.onabort=()=>finish(false,tx.error||new Error('本機儲存交易已中止'));
+   tx.onerror=()=>finish(false,tx.error);
+   const st=tx.objectStore('templates');
+   const req=type==='put'?st.put(value,key):type==='clear'?st.clear():st.get(key);
+   req.onsuccess=()=>{result=req.result};
+   req.onerror=()=>finish(false,req.error);
+  }catch(e){finish(false,e)}
  }));
+}
+function templateExportStatus(note,ok=false){
+ const e=document.getElementById('exportStatus');
+ if(e){e.classList.toggle('ok',ok);e.textContent=note}
 }
 function displayTemplateStatus(note=''){
  const e=document.getElementById('templateInfo');if(!e)return;
  const labels=[['實業','實業轉撥單模版'],['美學','美學平台資料模版']];
- const info='兩份範本各設定一次，之後於相同瀏覽器自動沿用；換裝置或清除網站資料時須重選。';
+ const info='公版僅保存在相同瀏覽器及網站來源；版本更新與模式切換不需重選。清除網站資料、無痕模式或更換瀏覽器可能需重選。';
  e.innerHTML='<div class="row" style="gap:8px;align-items:center"><b>本機範本狀態：</b>'+
- labels.map(([key,name])=>'<span class="pill">'+name+'：'+(originalTemplateFiles.has(key)?'✓ 已保存':'尚未設定')+'</span>').join('')+
+ labels.map(([key,name])=>'<span class="pill">'+name+'：'+(templateSaved.has(key)?'✓ 已保存並核對':originalTemplateFiles.has(key)?'⚠ 僅本次可用':templateBusy?'讀取中':'尚未設定')+'</span>').join('')+
  '<span class="sub" style="font-size:12px">'+info+'</span></div>'+
+ [...templateErrors].map(([key,msg])=>'<div class="sub">'+esc(key+'：'+msg)+'</div>').join('')+
  (note?'<div class="sub">'+esc(note)+'</div>':'');
 }
+function templateBlob(value){
+ if(value instanceof Blob&&value.size>0)return value;
+ if(value?.bytes instanceof ArrayBuffer&&value.bytes.byteLength>0)return new Blob([value.bytes],{type:value.type||'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+ return null;
+}
 async function restoreOriginalTemplates(){
+ templateBusy=true;displayTemplateStatus();
  try{
-  for(const key of ['實業','美學']){const v=await localTemplateOperation('get','format:'+key);if(v instanceof Blob)originalTemplateFiles.set(key,v)}
-  displayTemplateStatus();
- }catch(err){displayTemplateStatus('無法讀取本機範本：本次可手動選取，後續可能需要重選。')}
+  for(const key of ['實業','美學']){
+   if(originalTemplateFiles.has(key))continue;
+   try{
+    const stored=await localTemplateOperation('get','format:'+key),blob=templateBlob(stored);
+    if(blob){originalTemplateFiles.set(key,blob);templateSaved.add(key);templateErrors.delete(key)}
+    else if(stored!=null)templateErrors.set(key,'已存公版格式無法讀取，請重新設定');
+   }catch(err){templateErrors.set(key,'讀取失敗：'+err.message)}
+  }
+ }finally{templateBusy=false;displayTemplateStatus()}
 }
 templateReadyPromise=restoreOriginalTemplates();
 async function inspectOriginalTemplates(event){
@@ -422,22 +450,36 @@ async function inspectOriginalTemplates(event){
  const input=event.target,selected=Array.from(input.files||[]);
  if(!selected.length)return;
  const failed=[];let added=0;
- for(const file of selected){
-  if(!String(file.name||'').trim().toLowerCase().endsWith('.xlsx')){failed.push(file.name+'（副檔名非 .xlsx）');continue}
-  try{
-   const type=await identifyOriginalWorkbook(file);
-   if(!type){failed.push(file.name+'（欄位不符合實業或美學正式範本）');continue}
-   originalTemplateFiles.set(type,file);added++;
-   try{await localTemplateOperation('put','format:'+type,file)}catch(e){failed.push(file.name+'（可本次使用，但保存至本機失敗）')}
-  }catch(err){failed.push(file.name+'（'+err.message+'）')}
+ templateBusy=true;displayTemplateStatus('正在辨識並保存公版…');
+ try{
+  for(const file of selected){
+   if(!String(file.name||'').trim().toLowerCase().endsWith('.xlsx')){failed.push(file.name+'（副檔名非 .xlsx）');continue}
+   try{
+    const type=await identifyOriginalWorkbook(file);
+    if(!type){failed.push(file.name+'（欄位不符合實業或美學正式範本）');continue}
+    originalTemplateFiles.set(type,file);templateSaved.delete(type);added++;
+    try{
+     const bytes=await file.arrayBuffer();
+     await localTemplateOperation('put','format:'+type,{bytes,type:file.type,name:file.name});
+     const readback=templateBlob(await localTemplateOperation('get','format:'+type));
+     if(!readback)throw Error('保存後無法回讀');
+     const x=new Uint8Array(bytes),y=new Uint8Array(await readback.arrayBuffer());
+     if(x.length!==y.length||x.some((b,i)=>b!==y[i]))throw Error('保存後內容不一致');
+     templateSaved.add(type);templateErrors.delete(type);
+    }catch(e){templateErrors.set(type,'可本次使用，但保存未通過：'+e.message);failed.push(file.name+'（未能永久保存）')}
+   }catch(err){failed.push(file.name+'（'+err.message+'）')}
+  }
+ }finally{
+  templateBusy=false;
+  displayTemplateStatus((added?'已載入 '+added+' 種公版。':'沒有新增可用公版。')+(failed.length?' '+failed.join('；'):''));
+  input.value='';
  }
- displayTemplateStatus((added?'已設定 '+added+' 種原始範本。':'沒有新增可用範本。')+(failed.length?' '+failed.join('；'):''));
- input.value='';
 }
 async function clearLocalTemplates(){
+ if(templateBusy)return;
  if(!confirm('確定清除本裝置已保存的原始 Excel 範本？'))return;
  await templateReadyPromise;
- try{await localTemplateOperation('clear');originalTemplateFiles.clear();displayTemplateStatus('已清除本機範本。')}
+ try{await localTemplateOperation('clear');originalTemplateFiles.clear();templateSaved.clear();templateErrors.clear();displayTemplateStatus('已清除本機範本。')}
  catch(e){alert('清除失敗：'+e.message)}
 }
 function u16(d,o){return d[o]|d[o+1]<<8}
@@ -1155,11 +1197,24 @@ function restockVerifiedSplit(row,store,zoneValues){
  return out;
 }
 
+let restockZipExportBusy=false;
 downloadTemplateBasedFiles=async function(){
+ if(restockZipExportBusy)return;
+ restockZipExportBusy=true;
+ const button=document.getElementById('downloadAllOrders');
+ if(button){button.disabled=true;button.textContent='正在產生打單檔案…'}
+ templateExportStatus('正在檢查本機打單公版…');
  try{
   await templateReadyPromise;
+  if(templateBusy)throw Error('公版正在保存，請保存完成後再下載');
+  if(['實業','美學'].some(k=>!originalTemplateFiles.has(k)))await restoreOriginalTemplates();
   const missing=['實業','美學'].filter(k=>!originalTemplateFiles.has(k));
-  if(missing.length){displayTemplateStatus('尚缺 '+missing.join('、')+' 正式範本，請在上方選擇檔案。');return}
+  if(missing.length){
+   const message='尚缺 '+missing.join('、')+' 正式公版'+missing.map(k=>templateErrors.has(k)?'；'+k+'：'+templateErrors.get(k):'').join('')+'，請在 00｜打單公版設定補上。';
+   displayTemplateStatus(message);const panel=document.getElementById('resultTemplates');if(panel)panel.open=true;
+   templateExportStatus('下載停止：'+message);return;
+  }
+  templateExportStatus('正在產生並核對各門市打單 Excel…');
   if(!rows.length)throw Error('沒有配貨資料');
   const fullDate=exportDateYMD(),shortDate=fullDate.slice(4),modeName=mode==='new'?'新品':'補貨';
   const fileRows=new Map(),problems=[];
@@ -1233,9 +1288,9 @@ downloadTemplateBasedFiles=async function(){
    throw Error('ZIP 內容校驗失敗，停止下載');
   downloadWorkbook(packed,allocationDownloadName('打單資料',fullDate));
   if(mode==='restock'&&!allocationTestOnly){restockExportSignature=restockSignature();restockRememberExport();}
-  const state=document.getElementById('exportStatus');
-  if(state){state.classList.add('ok');state.textContent='✓ 已下載 '+files.length+' 份 Excel，共 '+actual.toLocaleString('en-US')+' 件';}
- }catch(err){alert('打單檔案匯出停止：'+err.message)}
+  templateExportStatus('✓ 已送出下載：'+files.length+' 份 Excel，共 '+actual.toLocaleString('en-US')+' 件',true);
+ }catch(err){templateExportStatus('打單檔案匯出停止：'+err.message)}
+ finally{restockZipExportBusy=false;if(button){button.disabled=false;button.textContent='下載全門市打單 Excel ZIP'}}
 };
 
 </script><script>
