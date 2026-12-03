@@ -94,7 +94,8 @@
 .result-line-actions{display:flex;align-items:center;justify-content:flex-end;gap:14px;margin-left:auto;flex-wrap:wrap}.result-line-toggle{display:inline-flex;align-items:center;gap:7px;color:#655b53;font-size:13px;font-weight:500;white-space:nowrap}.result-line-toggle:focus-visible{outline:2px solid #82684f;outline-offset:3px}.result-template-label:before{content:'展開'}#resultTemplates[open] .result-template-label:before{content:'收合'}.restock-collapse-arrow .result-template-chevron{transform:translateY(-2px) rotate(45deg)}#resultTemplates[open] .result-template-chevron{transform:translateY(2px) rotate(225deg)}
  .new-review-panel{border:1px solid #e4ded7;border-radius:10px;margin:10px 0;background:#fff}.new-review-panel>summary,.new-review-toggle{padding:13px 14px;cursor:pointer}.new-review-panel>summary .sub{margin-left:12px}.new-review-body{padding:0 14px 14px}.new-review-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;text-align:left;color:inherit;font-size:inherit}.new-zero-stock-item{padding:9px 0;border-bottom:1px solid #eee}.new-zero-stock-item:last-child{border:0}.new-zero-stock-group>td{background:#f1ebdd!important}.new-meta-right{margin-left:auto}.new-workbench .tablebox[hidden],.new-workbench #newStoreJump[hidden]{display:none!important}
 .new-other-reason{display:block;width:100%;min-width:120px;margin-top:6px;box-sizing:border-box}.new-other-reason[hidden]{display:none!important}
-</style></head><body><header><div><h1>趴走．效率UPUPUP</h1><small>本機計算・操作測試版 v0.8.44</small></div><span class="badge">⚠ 測試版｜真實資料請先去識別及確認公司授權</span></header><main>
+.new-no-demand-group>td{background:#eeece9!important}.new-no-demand-sku{background:#dedcd9!important}.new-zero-stock-sku{background:#e9dfc9!important}
+</style></head><body><header><div><h1>趴走．效率UPUPUP</h1><small>本機計算・操作測試版 v0.8.45</small></div><span class="badge">⚠ 測試版｜真實資料請先去識別及確認公司授權</span></header><main>
 <div class="tabs"><button id="modeRestock" onclick="setMode('restock')">① 補貨</button><button id="modeNew" onclick="setMode('new')">② 新品</button><button onclick="setStep('settings')">⚙ 設定</button></div>
 <section id="home" class="card"><h2 id="modeTitle">選擇配貨作業</h2><div class="sub"><b>上傳請移除機密資訊，只留下貨號、檔期、品名、顏色、尺寸、現貨庫存與必要配貨數</b></div><div class="row"><button class="primary" onclick="sample()">使用模擬資料開始</button><button onclick="sampleAllStores()">全九店產檔驗收資料</button><button onclick="downloadTemplate()">下載 CSV 欄位範本</button></div></section>
 <section id="settings" class="card hide"><h2 id="settingsTitle">設定</h2><p class="sub">補貨與新品設定分開保存於目前瀏覽器，沒有同步至雲端。</p><div class="row" id="settingFields"></div><h3>配貨優先順序（最高到最低）</h3><div id="priority"></div><div class="row"><button class="primary" onclick="saveSettings()">儲存設定</button><button onclick="setStep('home')">返回</button></div></section>
@@ -1864,8 +1865,13 @@ function makeImportRows(){
    throw Error('可叫貨總量資料衝突：'+key);
   availabilityByColor.set(key,d.availableQty);
  }
- return [...t.demands].map(([sku,entries])=>{
-  const stock=t.stocks.get(sku),meta=t.meta.get(sku);
+ const batchSpus=new Set([...t.meta.values()].map(m=>m.spu||m.sku.slice(0,9)));
+ const expected=new Set(t.demands.keys());
+ if(mode==='new')for(const [sku,stock] of t.stocks){if(batchSpus.has(stock.spu||sku.slice(0,9)))expected.add(sku)}
+ const output=[...expected].map(sku=>{
+  const entries=t.demands.get(sku)||[],stock=t.stocks.get(sku),meta=t.meta.get(sku)||stock;
+  if(!stock)throw Error('缺少庫存：'+sku);
+  if(mode==='new'&&(!/^[A-Z0-9]{13}$/.test(sku)||String(stock.spu||sku.slice(0,9))!==sku.slice(0,9)))throw Error('庫存 SKU／SPU 格式異常：'+sku);
   if(stock.spu&&meta.spu&&stock.spu!==meta.spu)throw Error('SKU 與 SPU 不一致：'+sku);
   const demand=stores.map(store=>entries.filter(x=>x.store===store).reduce((a,b)=>a+b.qty,0)),zoneDemand={};
   for(const r of entries){
@@ -1876,6 +1882,12 @@ function makeImportRows(){
    period:meta.period||'',name:stock.name||meta.name||'',color:stock.color||meta.color||'',size:stock.size||meta.size||'',
    availableQty:availabilityByColor.get((stock.spu||meta.spu)+'|'+String(meta.color||stock.color||''))??null,zoneDemand};
  });
+ if(mode==='new'){
+  const actual=new Set(output.map(r=>r.sku)),actualSpus=new Set(output.map(r=>r.spu));
+  const missing=[...expected].filter(sku=>!actual.has(sku)),missingSpu=[...batchSpus].filter(spu=>!actualSpus.has(spu));
+  if(missing.length||missingSpu.length||actual.size!==output.length||actual.size!==expected.size)throw Error('新品 SKU 完整性驗證失敗：'+[...missing,...missingSpu].join('、'));
+ }
+ return output;
 }
 function downloadImportDemo(kind){
  if(kind==='demand')download('PAZZO_需求測試.csv',makeCsv([
@@ -2125,17 +2137,19 @@ function guideNewDemandTable(data,source){
    {issue(product.excelRow||r+1,'可叫貨總量重複且不一致 '+group);continue}
   availableByGroup.set(group,amount);
  }
- const entries=[],seen=new Set(),targetPeriod=guided.date.replace(/-/g,'');
+ const entries=[],seen=new Set(),seenSku=new Set(),targetPeriod=guided.date.replace(/-/g,'');
  for(let r=header.r+1;r<data.length;r++){
   const row=data[r]||[],barcode=String(row[barcodeCol]??'').trim().toUpperCase();
   if(!/^[A-Z0-9]{13}$/.test(barcode)){
-   if(barcode&&header.cols.some(({c})=>/^\d+$/.test(String(row[c]??'').trim())&&Number(row[c])>0))issue(row.excelRow||r+1,'品號格式錯誤：'+barcode);
+   if(barcode&&(/^[A-Z0-9]{9,}$/i.test(barcode)||header.cols.some(({c})=>/^\d+$/.test(String(row[c]??'').trim())&&Number(row[c])>0)))issue(row.excelRow||r+1,'品號格式錯誤：'+barcode);
    continue;
   }
   const period=periodCol<0?'':String(row[periodCol]??'').trim();
   // Re-photographed older products retain their original period; the selected worksheet defines this batch.
   const explicit=nineCol<0?'':guideCode(row[nineCol]);
   const nine=explicit||barcode.slice(0,9);
+  if(nine!==barcode.slice(0,9)){issue(row.excelRow||r+1,'SKU 與 SPU 不一致：'+barcode);continue}
+  if(seenSku.has(barcode)){issue(row.excelRow||r+1,'重複 SKU：'+barcode);continue}seenSku.add(barcode);
   const rawAvailable=availabilityCol<0?'':String(row[availabilityCol]??'').trim();
   if(rawAvailable&&!/^\d+$/.test(rawAvailable))continue; // already reported in availability pass
   const sourceColor=colorCol<0?'':String(row[colorCol]??'').trim();
@@ -2144,16 +2158,18 @@ function guideNewDemandTable(data,source){
    name:nameCol<0?'':String(row[nameCol]??'').trim(),
    color:colorCol<0?'':String(row[colorCol]??'').trim(),
    period:targetPeriod,originalPeriod:period,source};
+  let hasDemand=false;
   for(const {store,c} of header.cols){
    const raw=String(row[c]??'').trim();if(!raw)continue;
    if(!/^\d+$/.test(raw)){issue(row.excelRow||r+1,store+' 營運確認數無效');continue}
    const qty=Number(raw);if(!qty)continue;
    const key=barcode+'|'+store;if(seen.has(key)){issue(row.excelRow||r+1,'重複需求 '+barcode+'／'+store);continue}
-   seen.add(key);entries.push({...base,store,qty});
+   seen.add(key);entries.push({...base,store,qty});hasDemand=true;
   }
+  if(!hasDemand)entries.push({...base,store:header.cols[0].store,qty:0});
  }
  if(issues.length)throw Error([...new Set(issues)].join('\n'));
- if(!entries.length)throw Error(source+'：【2】區塊沒有有效門市需求');
+ if(!entries.length)throw Error(source+'：【2】區塊沒有有效商品 SKU');
  return entries;
 }
 function guideHeader(data,kind,source){
@@ -2258,6 +2274,7 @@ function guideList(){
 }
 const restockSkuBatchLimit=90;
 function guideQuery(batch){return mode==='new'?'檔期:'+guided.date.replace(/-/g,''):'貨號:'+guideList().slice(batch*restockSkuBatchLimit,(batch+1)*restockSkuBatchLimit).join(' ')}
+function guideCopyNewSpus(){const value='貨號:'+guideList().join(' ');if(!guideList().length)return;if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(value).then(()=>guideAlert('已複製完整新品貨號')).catch(()=>guideFallbackCopy(value));else guideFallbackCopy(value)}
 function guideCopy(){const text=guideQuery(guided.batch);if(!text||text==='貨號:')return;
  if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(text).then(()=>guideAlert('已複製第 '+(guided.batch+1)+' 批')).catch(()=>guideFallbackCopy(text))}
  else guideFallbackCopy(text);
@@ -2340,7 +2357,7 @@ function guideRender(){
   if(mode==='new'){
    content='<h3>02｜後台檔期查詢</h3><p class="sub">複製本次檔期，到後台查詢對應庫存。</p>'+
    '<div class="guide-copy">'+esc(guideQuery(0))+'</div>'+
-   '<button class="primary" onclick="guideCopy()">複製檔期</button>'+
+   '<button class="primary" onclick="guideCopy()">複製檔期</button> <button onclick="guideCopyNewSpus()">複製完整新品貨號（'+codes.length+' 款）</button>'+
    '<div class="guide-nav"><button onclick="guideBack()">← 返回需求</button><button class="primary" onclick="guideNext(3)">下一步：匯入庫存 →</button></div>';
   }else{
    content='<h3>02｜後台貨號查詢</h3><p class="sub">不重複 9 碼貨號 '+codes.length+' 個／'+count+' 批，每批最多 90 個。</p>'+
@@ -3238,6 +3255,8 @@ clearImportState=function(){restockArrivalOriginalClear();if(mode==='restock'){r
 /* v0.8.9 new arrival workbook: grouped horizontal store headers and SKU-level editing.
    Restock preview/render/approval deliberately continue to use the previous path. */
 function newNoStock(row){return Number(row.stock||0)===0}
+function newNoDemand(row){return row.demand.every((qty,i)=>stores[i]==='大隆'&&!includeDalong||Number(qty||0)===0)}
+function newAutoZero(row){return newNoStock(row)||newNoDemand(row)}
 function newQtyTotal(row){return row.qty.reduce((sum,x)=>sum+Number(x||0),0)}
 function newVisibleDemand(row,storeIndex){return row.blocked&&!newNoStock(row)?0:Number(row.demand[storeIndex]||0)}
 function newDemandTotal(row){return row.demand.reduce((sum,x,i)=>sum+(stores[i]==='大隆'&&!includeDalong?0:newVisibleDemand(row,i)),0)}
@@ -3323,7 +3342,7 @@ function newDetailRows(){
  const records=[headers];
  for(const row of sorted){
   const q=newQtyTotal(row),key=row.spu+'|'+String(row.color||'');
-  const data=[row.sku,row.spu,row.name||'',row.color||'',row.size||'',available.has(key)?available.get(key):'',Number(row.stock||0),Number(row.stock||0)-q,q,groups.get(row.spu),newNoStock(row)?(zeroReasons[row.spu]||'無現貨'):row.blocked?(zeroReasons[row.spu]||'已歸零'):''];
+  const data=[row.sku,row.spu,row.name||'',row.color||'',row.size||'',available.has(key)?available.get(key):'',Number(row.stock||0),Number(row.stock||0)-q,q,groups.get(row.spu),newNoStock(row)?(zeroReasons[row.spu]||'無現貨'):newNoDemand(row)?(zeroReasons[row.spu]||'無需求'):row.blocked?(zeroReasons[row.spu]||'已歸零'):''];
   for(const store of active){
    const idx=stores.indexOf(store);
    data.push(newVisibleDemand(row,idx),Number(row.qty[idx]||0));
@@ -3742,8 +3761,9 @@ function newCleanupPanels(){
  const summary=document.getElementById('summary'),controls=document.getElementById('newControls');if(summary&&controls)controls.after(summary);
 }
 function newZeroMarkup(){
- const zeroCodes=new Set(rows.filter(newNoStock).map(r=>r.spu));
- const groups=[...new Set(rows.map(r=>r.spu))].sort((a,b)=>Number(zeroCodes.has(b))-Number(zeroCodes.has(a))||newCompareNineCode(a,b));
+ const zeroCodes=new Set(rows.filter(newNoStock).map(r=>r.spu)),noDemandCodes=new Set(rows.filter(newNoDemand).map(r=>r.spu));
+ const rank=code=>zeroCodes.has(code)?0:noDemandCodes.has(code)?1:2;
+ const groups=[...new Set(rows.map(r=>r.spu))].sort((a,b)=>rank(a)-rank(b)||newCompareNineCode(a,b));
  return '<details class="new-review-panel" data-new-zero '+(newZeroExpanded?'open':'')+' ontoggle="newZeroExpanded=this.open">'+
   '<summary><b>02｜新品歸零勾選</b></summary><div class="new-review-body"><p class="sub">本次未配貨的商品，在此勾選原因</p>'+
   '<div class="tablebox" style="max-height:42vh"><table class="zero-table" style="min-width:550px"><thead>'+
@@ -3751,13 +3771,13 @@ function newZeroMarkup(){
   groups.map(code=>{
    const group=rows.map((r,i)=>({r,i})).filter(x=>x.r.spu===code);
    const reason=newOtherSelected[code]?newOtherReasonOption:(zeroReasons[code]||''),encoded=encodeURIComponent(code);
-   return '<tr '+(zeroCodes.has(code)?'class="new-zero-stock-group"':'')+'><td><label><input type="checkbox" data-zero-group="'+esc(code)+'" '+(group.every(({r})=>r.blocked)?'checked':'')+
+   return '<tr '+(zeroCodes.has(code)?'class="new-zero-stock-group"':noDemandCodes.has(code)?'class="new-no-demand-group"':'')+'><td><label><input type="checkbox" data-zero-group="'+esc(code)+'" '+(group.every(({r})=>r.blocked)?'checked':'')+
     ' onchange="newToggleZeroGroup(\''+encoded+'\',this.checked)"> <b>'+esc(code)+'</b> <span data-zero-group-mark="'+esc(code)+'">'+(group.some(({r})=>r.blocked)?'⛔':'')+'</span></label></td>'+
     '<td><select data-zero-reason="'+esc(code)+'" onchange="newSetZeroReason(\''+encoded+'\',this.value)"><option value="">選擇原因</option>'+
     ['尚未入庫','官網預購','分批到貨'].map(v=>'<option value="'+v+'" '+(v===reason?'selected':'')+'>'+v+'</option>').join('')+
     '<option value="'+newOtherReasonOption+'" '+(reason===newOtherReasonOption?'selected':'')+'>其他</option></select>'+
-    '<input type="text" class="new-other-reason" aria-label="自訂歸零原因" data-zero-other="'+esc(code)+'" placeholder="請輸入原因" value="'+esc(newOtherReasons[code]||'')+'" '+(newOtherSelected[code]?'':'hidden')+' onchange="newSetOtherReason(\''+encoded+'\',this.value)"></td><td>'+group.map(({r,i})=>'<label class="pill"><input type="checkbox" '+(r.blocked?'checked':'')+
-    ' data-zero-sku="'+i+'" onchange="newToggleZeroSku('+i+',this.checked)"> '+esc((r.color?r.color+' ':'')+(r.size||'尺寸待確認'))+' <span data-zero-sku-mark="'+i+'">'+(r.blocked?'⛔':'')+'</span></label>').join(' ')+'</td></tr>';
+    '<input type="text" class="new-other-reason" aria-label="自訂歸零原因" data-zero-other="'+esc(code)+'" placeholder="請輸入原因" value="'+esc(newOtherReasons[code]||'')+'" '+(newOtherSelected[code]?'':'hidden')+' onchange="newSetOtherReason(\''+encoded+'\',this.value)"></td><td>'+group.map(({r,i})=>'<label class="pill '+(newNoStock(r)?'new-zero-stock-sku':newNoDemand(r)?'new-no-demand-sku':'')+'"><input type="checkbox" '+(r.blocked||newAutoZero(r)?'checked':'')+
+    ' data-zero-sku="'+i+'" onchange="newToggleZeroSku('+i+',this.checked)"> '+esc((r.color?r.color+' ':'')+(r.size||'尺寸待確認'))+(newNoDemand(r)&&!newNoStock(r)?' <small>無需求</small>':'')+' <span data-zero-sku-mark="'+i+'">'+(r.blocked?'⛔':'')+'</span></label>').join(' ')+'</td></tr>';
   }).join('')+'</tbody></table></div></div></details>';
 }
 function newSyncZeroControls(controls){
@@ -3766,11 +3786,11 @@ function newSyncZeroControls(controls){
  newZeroExpanded=details.open;
  controls.querySelectorAll('input[data-zero-group]').forEach(el=>{
   const code=el.dataset.zeroGroup,group=rows.filter(r=>r.spu===code);
-  const eligible=group.filter(r=>!newNoStock(r));el.disabled=!eligible.length;el.checked=!eligible.length||eligible.every(r=>r.blocked);
+  const eligible=group.filter(r=>!newAutoZero(r));el.disabled=!eligible.length;el.checked=!eligible.length||eligible.every(r=>r.blocked);
  });
  controls.querySelectorAll('input[data-zero-sku]').forEach(el=>{
   const row=rows[Number(el.dataset.zeroSku)];
-  el.checked=!!row?.blocked||!!(row&&newNoStock(row));el.disabled=!!(row&&newNoStock(row));
+  el.checked=!!row?.blocked||!!(row&&newAutoZero(row));el.disabled=!!(row&&newAutoZero(row));
  });
  controls.querySelectorAll('[data-zero-group-mark]').forEach(el=>{
   el.textContent=rows.some(r=>r.spu===el.dataset.zeroGroupMark&&r.blocked)?'⛔':'';
@@ -3808,7 +3828,7 @@ function newSetOtherReason(encoded,value){
  render();
 }
 function newZeroSet(row,checked){
- if(newNoStock(row)||row.blocked===checked)return;
+ if(newAutoZero(row)||row.blocked===checked)return;
  if(checked){
   row._beforeZero={qty:row.qty.slice(),zoneManual:row.zoneManual?JSON.parse(JSON.stringify(row.zoneManual)):null};
   row.qty=stores.map(()=>0);delete row.zoneManual;row.blocked=true;
@@ -3828,12 +3848,12 @@ function newZeroSet(row,checked){
  }
 }
 function newToggleZeroGroup(encoded,checked){
- const code=decodeURIComponent(encoded),targets=rows.filter(r=>r.spu===code&&!newNoStock(r)&&r.blocked!==checked);
+ const code=decodeURIComponent(encoded),targets=rows.filter(r=>r.spu===code&&!newAutoZero(r)&&r.blocked!==checked);
  if(!targets.length)return;
  newRememberChange();targets.forEach(r=>newZeroSet(r,checked));render();
 }
 function newToggleZeroSku(i,checked){
- if(!rows[i]||newNoStock(rows[i])||rows[i].blocked===checked)return;
+ if(!rows[i]||newAutoZero(rows[i])||rows[i].blocked===checked)return;
  newRememberChange();newZeroSet(rows[i],checked);render();
 }
 // Existing form handlers remain valid, but new arrivals no longer reallocate all SKUs on zero changes.
@@ -3902,6 +3922,7 @@ function newMissingNotes(){
  for(const [code,items] of [...bySpu.entries()].sort(([a],[b])=>newCompareNineCode(a,b))){
   const reason=zeroReasons[code]||'';
   if(items.every(newNoStock)){notes.push(code+' '+(reason||'無現貨'));continue;}
+  if(items.every(r=>newNoDemand(r)&&!newNoStock(r))){notes.push(code+' '+(reason||'無需求'));continue;}
   if(items.every(r=>r.blocked&&!newNoStock(r))){
    notes.push(code+(reason?' '+reason:' 全門市未進'));
    continue;
@@ -3913,7 +3934,7 @@ function newMissingNotes(){
   for(const [color,candidates] of byColor){
    const conditions=new Map();
    for(const r of candidates){
-    const key=newNoStock(r)?'reason:'+(reason||'無現貨'):r.blocked?'reason:'+(reason||'全門市未進'):'status:'+statusKey(r);
+    const key=newNoStock(r)?'reason:'+(reason||'無現貨'):newNoDemand(r)?'reason:'+(reason||'無需求'):r.blocked?'reason:'+(reason||'全門市未進'):'status:'+statusKey(r);
     if(!conditions.has(key))conditions.set(key,[]);
     conditions.get(key).push(r);
    }
@@ -3931,7 +3952,7 @@ function newMissingNotes(){
    }
   }
   // If every SKU has exactly one identical status, omit color and size altogether.
-  const allConditions=items.map(r=>newNoStock(r)?'reason:'+(reason||'無現貨'):r.blocked?'reason:'+(reason||'全門市未進'):'status:'+statusKey(r));
+  const allConditions=items.map(r=>newNoStock(r)?'reason:'+(reason||'無現貨'):newNoDemand(r)?'reason:'+(reason||'無需求'):r.blocked?'reason:'+(reason||'全門市未進'):'status:'+statusKey(r));
   if(allConditions.every(x=>x===allConditions[0])){
    const text=allConditions[0].startsWith('reason:')?allConditions[0].slice(7):description(allConditions[0].slice(7));
    if(text)notes.push(code+' '+text);
