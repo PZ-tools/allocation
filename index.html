@@ -97,7 +97,8 @@
 .new-no-demand-group>td{background:#eeece9!important}.new-no-demand-sku{background:#dedcd9!important}.new-zero-stock-sku{background:#e9dfc9!important}
 .new-zero-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}.new-zero-column{padding:12px 14px;border-radius:9px;min-width:0;overflow-wrap:anywhere}.new-zero-column-stock{background:#f1ebdd}.new-zero-column-demand{background:#eae8e5}.new-zero-column h4{margin:0 0 5px;padding-bottom:9px;border-bottom:1px solid rgba(60,48,36,.12)}.new-zero-column .new-zero-stock-item{border-bottom-color:rgba(60,48,36,.10)}.new-zero-column .new-zero-stock-item:last-child{border-bottom:0;padding-bottom:0}@media(max-width:640px){.new-zero-columns{grid-template-columns:minmax(0,1fr)}}
 .new-entry-paths{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}.new-entry-paths button{text-align:left;padding:16px;display:grid;gap:6px}.new-entry-paths button span{font-size:12px;font-weight:400;line-height:1.5}#newEntryPaths[hidden],#directOrderArea[hidden],#guidedArea[hidden],#newEntry[hidden],#result [hidden]{display:none!important}@media(max-width:560px){.new-entry-paths{grid-template-columns:1fr}}
-</style></head><body><header><div><h1>趴走．效率UPUPUP</h1><small>本機計算・操作測試版 v0.8.57</small></div><span class="badge">⚠ 測試版｜真實資料請先去識別及確認公司授權</span></header><main>
+.direct-order-steps{grid-template-columns:repeat(2,minmax(0,1fr))}
+</style></head><body><header><div><h1>趴走．效率UPUPUP</h1><small>本機計算・操作測試版 v0.8.58</small></div><span class="badge">⚠ 測試版｜真實資料請先去識別及確認公司授權</span></header><main>
 <div class="tabs"><button id="modeRestock" onclick="setMode('restock')">① 補貨</button><button id="modeNew" onclick="setMode('new')">② 新品</button><button onclick="setStep('settings')">⚙ 設定</button></div>
 <section id="home" class="card"><h2 id="modeTitle">選擇配貨作業</h2><div class="sub"><b>上傳請移除機密資訊，只留下貨號、檔期、品名、顏色、尺寸、現貨庫存與必要配貨數</b></div><div class="row"><button class="primary" onclick="sample()">使用模擬資料開始</button><button onclick="sampleAllStores()">全九店產檔驗收資料</button><button onclick="downloadTemplate()">下載 CSV 欄位範本</button></div></section>
 <section id="settings" class="card hide"><h2 id="settingsTitle">設定</h2><p class="sub">補貨與新品設定分開保存於目前瀏覽器，沒有同步至雲端。</p><div class="row" id="settingFields"></div><h3>配貨優先順序（最高到最低）</h3><div id="priority"></div><div class="row"><button class="primary" onclick="saveSettings()">儲存設定</button><button onclick="setStep('home')">返回</button></div></section>
@@ -4584,7 +4585,7 @@ const resultApproveBase=approve;
 approve=function(){resultApproveBase();if(step==='result'){updateResultMetrics();document.getElementById('resultTemplates').open=false;document.getElementById('resultLineBody').hidden=true;document.querySelector('.result-line-toggle').setAttribute('aria-expanded','false');document.getElementById('resultLineLabel').textContent='展開';document.getElementById('resultLineArrow').className='is-down';restockResultButtons();renderLineNotices()}};
 </script><script>
 /* v0.8.49 — New arrivals: independent manual allocation order import. */
-let newEntryPath='',directOrderBook=null,directOrderTabs=[],directOrderData=null,directOrderFileName='',directOrderDate='',directOrderError='',directOrderBusy=false,directOrderRequest=0;
+let newEntryPath='',directOrderBook=null,directOrderTabs=[],directOrderData=null,directOrderFileName='',directOrderDate='',directOrderError='',directOrderBusy=false,directOrderRequest=0,directOrderDateConfirmed=false,directOrderStage=1;
 const directOrderLayout=stores.map(store=>({store,split:newZonePairs[store].length>1}));
 function directOrderHeader(data){
  const norm=x=>String(x??'').replace(/[\s　*（）()]/g,'');
@@ -4705,12 +4706,17 @@ async function directOrderReadRaw(book,index){
  }
  return data;
 }
-function directOrderReset(){
- directOrderRequest++;directOrderBook=null;directOrderTabs=[];directOrderData=null;directOrderFileName='';directOrderDate='';directOrderError='';directOrderBusy=false;
+function directOrderReset(keepDate=false){
+ directOrderRequest++;directOrderBook=null;directOrderTabs=[];directOrderData=null;directOrderFileName='';directOrderError='';directOrderBusy=false;directOrderStage=1;
+ if(!keepDate){directOrderDate=guideNewDay();directOrderDateConfirmed=false}
 }
+function directOrderSetDate(value){directOrderDate=value;directOrderDateConfirmed=false;directOrderStage=1;directOrderRender()}
+function directOrderConfirmDate(){if(!validISO(directOrderDate)||directOrderBusy)return;directOrderDateConfirmed=true;directOrderRender()}
+function directOrderNext(){if(!directOrderDateConfirmed||!validISO(directOrderDate)||!directOrderData||directOrderBusy||directOrderError)return;directOrderStage=2;directOrderRender()}
+function directOrderBack(){directOrderStage=1;directOrderRender()}
 async function directOrderUpload(file){
- if(!file)return;
- directOrderReset();const request=directOrderRequest;directOrderBusy=true;directOrderFileName=file.name;directOrderRender();
+ if(!file||!directOrderDateConfirmed||!validISO(directOrderDate))return;
+ directOrderReset(true);const request=directOrderRequest;directOrderBusy=true;directOrderFileName=file.name;directOrderRender();
  try{
   const book=await guideOpenWorkbook(file),tabs=[],failures=[];
   for(let i=0;i<book.tabs.length;i++){const data=await directOrderReadRaw(book,i);try{directOrderHeader(data);tabs.push({index:i,name:book.tabs[i].name,data})}catch(e){failures.push(book.tabs[i].name+'：'+e.message)}}
@@ -4722,30 +4728,35 @@ async function directOrderUpload(file){
  finally{if(request===directOrderRequest){directOrderBusy=false;directOrderRender()}}
 }
 function directOrderSelect(index,renderNow=true){
- directOrderData=null;directOrderDate='';directOrderError='';
+ directOrderData=null;directOrderError='';
  const tab=directOrderTabs.find(t=>t.index===Number(index));
- if(tab){try{directOrderData=directOrderParse(tab.data,directOrderFileName+' / '+tab.name);directOrderDate=directOrderData.periods.length===1?directOrderData.periods[0]:'';directOrderData.index=tab.index}catch(e){directOrderError=e.message}}
+ if(tab){try{directOrderData=directOrderParse(tab.data,directOrderFileName+' / '+tab.name);directOrderData.index=tab.index}catch(e){directOrderError=e.message}}
  if(renderNow)directOrderRender();
 }
 function directOrderRender(){
  const area=document.getElementById('directOrderArea');if(!area)return;
- const d=directOrderData;
- area.innerHTML='<h3>01｜匯入人工配貨 Excel</h3><p class="sub">依門市及相鄰倉庫／陳列表頭辨識打單數，不限制欄位位置，不重新計算。</p>'+
- '<label class="guide-upload">選擇已完成配貨的 Excel<input type="file" accept=".xlsx" '+(directOrderBusy?'disabled':'')+' onchange="directOrderUpload(this.files[0]);this.value=\'\'"></label>'+
- (directOrderFileName?'<p class="sub">'+esc(directOrderFileName)+(directOrderBusy?'｜讀取中…':'')+'</p>':'')+
+ const d=directOrderData,stage=directOrderStage;
+ const steps='<div class="guide-steps direct-order-steps">'+['匯入','確認'].map((l,i)=>'<div class="'+(i+1===stage?'is-active':i+1<stage?'is-done':'')+'">'+(i+1)+' '+l+'</div>').join('')+'</div>';
+ if(stage===1){
+ area.innerHTML=steps+'<h3>01｜匯入人工配貨 Excel</h3>'+
+ '<div class="guide-date"><label>本次新品檔期日期 <input type="date" value="'+esc(directOrderDate)+'" '+(directOrderBusy?'disabled':'')+' onchange="directOrderSetDate(this.value)"></label><button class="'+(directOrderDateConfirmed?'':'primary')+'" onclick="directOrderConfirmDate()" '+(directOrderBusy||!validISO(directOrderDate)?'disabled':'')+'>'+(directOrderDateConfirmed?'✓ 日期已確認':'確認日期')+'</button></div>'+
+ '<label class="guide-upload restock-stock-upload">選擇人工配貨 Excel<input aria-label="選擇人工配貨 Excel" type="file" accept=".xlsx" '+(directOrderBusy||!directOrderDateConfirmed?'disabled':'')+' onchange="directOrderUpload(this.files[0]);this.value=\'\'"></label>'+
+ (directOrderFileName?'<p class="sub">'+esc(directOrderFileName)+(directOrderBusy?'｜讀取中…':'')+'</p>':'<p class="sub">尚未選擇檔案</p>')+
  (directOrderTabs.length>1?'<label>工作表 <select onchange="directOrderSelect(this.value)"><option value="">請選擇</option>'+directOrderTabs.map(t=>'<option value="'+t.index+'" '+(d&&d.index===t.index?'selected':'')+'>'+esc(t.name)+'</option>').join('')+'</select></label>':'')+
  (directOrderError?'<div class="warn" style="white-space:pre-wrap">'+esc(directOrderError)+'</div>':'')+
- (d?'<h3>02｜確認打單數量</h3><p class="sub">'+esc(d.source)+'｜'+d.rows.length+' 筆 SKU｜'+d.totals.files+' 份 Excel</p>'+
- '<div class="row"><label>新品檔期 <input type="date" value="'+esc(directOrderDate)+'" onchange="directOrderDate=this.value;directOrderRender()"></label></div>'+
- (d.periods.length!==1?'<p class="sub">來源有多個或未標示檔期，請選擇本次打單檔期。</p>':'')+
+ '<div class="guide-nav" style="justify-content:flex-end"><button class="primary" onclick="directOrderNext()" '+(!d||!directOrderDateConfirmed||directOrderBusy||directOrderError?'disabled':'')+'>下一步 →</button></div>';
+ return;
+ }
+ if(!d){directOrderStage=1;directOrderRender();return}
+ area.innerHTML=steps+'<h3>02｜確認打單數量</h3><p class="sub">新品檔期：'+esc(directOrderDate.replace(/-/g,'/'))+'</p><p class="sub">'+esc(d.source)+'｜'+d.rows.length+' 筆 SKU｜'+d.totals.files+' 份 Excel</p>'+
  '<details class="new-review-panel"><summary><b>Excel 欄位辨識結果</b></summary><div class="new-review-body"><table><thead><tr><th>門市</th><th>實際</th><th>倉庫</th><th>陳列</th></tr></thead><tbody>'+d.layout.map(g=>'<tr><td>'+esc(g.store)+'</td><td>'+summaryExcelCol(g.total)+'</td><td>'+summaryExcelCol(g.warehouse??g.total)+'</td><td>'+(g.display===undefined?'—':summaryExcelCol(g.display))+'</td></tr>').join('')+'</tbody></table></div></details>'+
  '<div class="tablebox"><table style="min-width:350px"><thead><tr><th>門市</th><th>倉庫</th><th>陳列</th><th>合計</th></tr></thead><tbody>'+
  d.totals.byStore.map(x=>'<tr><td>'+esc(x.store)+'</td><td>'+x.warehouse+'</td><td>'+(x.display===null?'—':x.display)+'</td><td>'+x.total+'</td></tr>').join('')+
  '<tr><td><b>合計</b></td><td>'+d.totals.byStore.reduce((n,x)=>n+x.warehouse,0)+'</td><td>'+d.totals.byStore.reduce((n,x)=>n+Number(x.display||0),0)+'</td><td><b>'+d.totals.total+'</b></td></tr></tbody></table></div>'+
- '<button class="primary" style="margin-top:12px" onclick="directOrderConfirm()" '+(!validISO(directOrderDate)?'disabled':'')+'>確認數量 → 打單資料下載</button>':'');
+ '<div class="guide-nav"><button onclick="directOrderBack()">← 返回匯入</button><button class="primary" onclick="directOrderConfirm()" '+(!directOrderDateConfirmed||!validISO(directOrderDate)?'disabled':'')+'>確認數量 → 打單資料下載</button></div>';
 }
 function directOrderConfirm(){
- if(mode!=='new'||newEntryPath!=='direct'||!directOrderData||!validISO(directOrderDate))return;
+ if(mode!=='new'||newEntryPath!=='direct'||directOrderStage!==2||!directOrderDateConfirmed||!directOrderData||!validISO(directOrderDate))return;
  // Manual distribution is already approved by the user; do not invoke automatic allocation or its caps.
  rows=directOrderData.rows.map(r=>({...r,period:directOrderDate,qty:r.qty.slice(),demand:r.qty.slice(),zoneManual:JSON.parse(JSON.stringify(r.zoneManual))}));
  includeDalong=rows.some(r=>r.qty[stores.indexOf('大隆')]>0);newConfirmed=true;allocationTestOnly=false;
@@ -4755,7 +4766,8 @@ function directOrderConfirm(){
  document.getElementById('exportStatus').textContent='';
  document.getElementById('resultLineBody').hidden=true;
  document.querySelector('.result-line-toggle').setAttribute('aria-expanded','false');document.getElementById('resultLineLabel').textContent='展開';document.getElementById('resultLineArrow').className='is-down';
- setupArrivalSelector();directOrderResultUI();
+ document.getElementById('lineBatch').value='sun';setupArrivalSelector();
+ const arrival=new Date(directOrderDate+'T12:00:00');arrival.setDate(arrival.getDate()-1);document.getElementById('lineDate').value=[arrival.getFullYear(),String(arrival.getMonth()+1).padStart(2,'0'),String(arrival.getDate()).padStart(2,'0')].join('-');renderLineNotices();directOrderResultUI();
 }
 function directOrderResultUI(){
  const direct=mode==='new'&&newEntryPath==='direct',result=document.getElementById('result');
@@ -4782,7 +4794,7 @@ function newChooseEntryPath(path){
  if(mode!=='new'||!['auto','direct'].includes(path)||newEntryPath===path)return;
  newEntryPath=path;rows=[];newResetHistory();
  if(path==='auto'){directOrderReset();clearImportState();renderNewEntry();guideRender()}
- else{clearImportState();newEntryPathUI()}
+ else{directOrderReset();clearImportState();newEntryPathUI()}
 }
 const directBaseGuideRender=guideRender;
 guideRender=function(){directBaseGuideRender();newEntryPathUI()};
