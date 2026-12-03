@@ -95,7 +95,8 @@
  .new-review-panel{border:1px solid #e4ded7;border-radius:10px;margin:10px 0;background:#fff}.new-review-panel>summary,.new-review-toggle{padding:13px 14px;cursor:pointer}.new-review-panel>summary .sub{margin-left:12px}.new-review-body{padding:0 14px 14px}.new-review-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;text-align:left;color:inherit;font-size:inherit}.new-zero-stock-item{padding:9px 0;border-bottom:1px solid #eee}.new-zero-stock-item:last-child{border:0}.new-zero-stock-group>td{background:#f1ebdd!important}.new-meta-right{margin-left:auto}.new-workbench .tablebox[hidden],.new-workbench #newStoreJump[hidden]{display:none!important}
 .new-other-reason{display:block;width:100%;min-width:120px;margin-top:6px;box-sizing:border-box}.new-other-reason[hidden]{display:none!important}
 .new-no-demand-group>td{background:#eeece9!important}.new-no-demand-sku{background:#dedcd9!important}.new-zero-stock-sku{background:#e9dfc9!important}
-</style></head><body><header><div><h1>趴走．效率UPUPUP</h1><small>本機計算・操作測試版 v0.8.46</small></div><span class="badge">⚠ 測試版｜真實資料請先去識別及確認公司授權</span></header><main>
+.new-zero-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}.new-zero-column{padding:12px 14px;border-radius:9px;min-width:0;overflow-wrap:anywhere}.new-zero-column-stock{background:#f1ebdd}.new-zero-column-demand{background:#eae8e5}.new-zero-column h4{margin:0 0 5px;padding-bottom:9px;border-bottom:1px solid rgba(60,48,36,.12)}.new-zero-column .new-zero-stock-item{border-bottom-color:rgba(60,48,36,.10)}.new-zero-column .new-zero-stock-item:last-child{border-bottom:0;padding-bottom:0}@media(max-width:640px){.new-zero-columns{grid-template-columns:minmax(0,1fr)}}
+</style></head><body><header><div><h1>趴走．效率UPUPUP</h1><small>本機計算・操作測試版 v0.8.47</small></div><span class="badge">⚠ 測試版｜真實資料請先去識別及確認公司授權</span></header><main>
 <div class="tabs"><button id="modeRestock" onclick="setMode('restock')">① 補貨</button><button id="modeNew" onclick="setMode('new')">② 新品</button><button onclick="setStep('settings')">⚙ 設定</button></div>
 <section id="home" class="card"><h2 id="modeTitle">選擇配貨作業</h2><div class="sub"><b>上傳請移除機密資訊，只留下貨號、檔期、品名、顏色、尺寸、現貨庫存與必要配貨數</b></div><div class="row"><button class="primary" onclick="sample()">使用模擬資料開始</button><button onclick="sampleAllStores()">全九店產檔驗收資料</button><button onclick="downloadTemplate()">下載 CSV 欄位範本</button></div></section>
 <section id="settings" class="card hide"><h2 id="settingsTitle">設定</h2><p class="sub">補貨與新品設定分開保存於目前瀏覽器，沒有同步至雲端。</p><div class="row" id="settingFields"></div><h3>配貨優先順序（最高到最低）</h3><div id="priority"></div><div class="row"><button class="primary" onclick="saveSettings()">儲存設定</button><button onclick="setStep('home')">返回</button></div></section>
@@ -1549,7 +1550,7 @@ render=function(){
   return '<tr><td><label><input type="checkbox" '+(skuRows.every(x=>x.r.blocked)?'checked':'')+
    ' onchange="updateZeroGroup(\''+encodeURIComponent(spu)+'\',this.checked)"> <b>'+esc(spu)+'</b></label></td>'+
    '<td><select onchange="zeroReasons[decodeURIComponent(\''+encodeURIComponent(spu)+'\')]=this.value">'+
-   '<option value="">選擇原因</option>'+['尚未入庫','官網預購','分批到貨'].map(v=>'<option '+(v===reason?'selected':'')+'>'+v+'</option>').join('')+
+   '<option value="">選擇原因</option>'+['尚未入庫','官網預購','官網限定','分批到貨'].map(v=>'<option '+(v===reason?'selected':'')+'>'+v+'</option>').join('')+
    '</select></td><td>'+skuRows.map(({r,i})=>'<label class="pill"><input type="checkbox" '+(r.blocked?'checked':'')+
    ' onchange="updateZeroSku('+i+',this.checked)"> '+esc(r.size||'尺寸待庫存核對')+'</label>').join(' ')+'</td></tr>'
  }).join('')+'</tbody></table></div></div>';
@@ -3787,7 +3788,7 @@ function newZeroStockGroups(predicate=newNoStock){
 function newNoStockMarkup(){
  const stockGroups=newZeroStockGroups(),demandGroups=newZeroStockGroups(newNoDemand);
  const list=groups=>groups.length?groups.map(g=>'<div class="new-zero-stock-item"><b>'+esc(g.code)+'</b><div>'+esc(g.name)+'｜'+esc(g.scope)+'</div></div>').join(''):'<p class="sub">無</p>';
- return '<details class="new-review-panel" data-new-no-stock '+(newNoStockExpanded?'open':'')+' ontoggle="newNoStockExpanded=this.open"><summary><b>01｜0 庫存／0 叫貨商品</b><span class="sub">0 庫存 '+rows.filter(newNoStock).length+' SKU｜0 叫貨 '+rows.filter(newNoDemand).length+' SKU</span></summary><div class="new-review-body"><h4>0 庫存商品（'+stockGroups.length+' 款）</h4>'+list(stockGroups)+'<hr><h4>0 叫貨商品（'+demandGroups.length+' 款）</h4>'+list(demandGroups)+'</div></details>';
+ return '<details class="new-review-panel" data-new-no-stock '+(newNoStockExpanded?'open':'')+' ontoggle="newNoStockExpanded=this.open"><summary><b>01｜0 庫存／0 叫貨商品</b><span class="sub">0 庫存 '+rows.filter(newNoStock).length+' SKU｜0 叫貨 '+rows.filter(newNoDemand).length+' SKU</span></summary><div class="new-review-body"><div class="new-zero-columns"><section class="new-zero-column new-zero-column-stock"><h4>0 庫存商品（'+stockGroups.length+' 款）</h4>'+list(stockGroups)+'</section><section class="new-zero-column new-zero-column-demand"><h4>0 叫貨商品（'+demandGroups.length+' 款）</h4>'+list(demandGroups)+'</section></div></div></details>';
 }
 function newApplyPanelVisibility(){
  const host=document.getElementById('work');if(!host)return;
@@ -3815,7 +3816,7 @@ function newZeroMarkup(){
    return '<tr '+(zeroCodes.has(code)?'class="new-zero-stock-group"':noDemandCodes.has(code)?'class="new-no-demand-group"':'')+'><td><label><input type="checkbox" data-zero-group="'+esc(code)+'" '+(group.every(({r})=>r.blocked)?'checked':'')+
     ' onchange="newToggleZeroGroup(\''+encoded+'\',this.checked)"> <b>'+esc(code)+'</b> <span data-zero-group-mark="'+esc(code)+'">'+(group.some(({r})=>r.blocked)?'⛔':'')+'</span></label></td>'+
     '<td><select data-zero-reason="'+esc(code)+'" onchange="newSetZeroReason(\''+encoded+'\',this.value)"><option value="">選擇原因</option>'+
-    ['尚未入庫','官網預購','分批到貨'].map(v=>'<option value="'+v+'" '+(v===reason?'selected':'')+'>'+v+'</option>').join('')+
+    ['尚未入庫','官網預購','官網限定','分批到貨'].map(v=>'<option value="'+v+'" '+(v===reason?'selected':'')+'>'+v+'</option>').join('')+
     '<option value="'+newOtherReasonOption+'" '+(reason===newOtherReasonOption?'selected':'')+'>其他</option></select>'+
     '<input type="text" class="new-other-reason" aria-label="自訂歸零原因" data-zero-other="'+esc(code)+'" placeholder="請輸入原因" value="'+esc(newOtherReasons[code]||'')+'" '+(newOtherSelected[code]?'':'hidden')+' onchange="newSetOtherReason(\''+encoded+'\',this.value)"></td><td>'+group.map(({r,i})=>'<label class="pill '+(newNoStock(r)?'new-zero-stock-sku':newNoDemand(r)?'new-no-demand-sku':'')+'"><input type="checkbox" '+(r.blocked||newAutoZero(r)?'checked':'')+
     ' data-zero-sku="'+i+'" onchange="newToggleZeroSku('+i+',this.checked)"> '+esc((r.color?r.color+' ':'')+(r.size||'尺寸待確認'))+(newNoDemand(r)&&!newNoStock(r)?' <small>無需求</small>':'')+' <span data-zero-sku-mark="'+i+'">'+(r.blocked?'⛔':'')+'</span></label>').join(' ')+'</td></tr>';
