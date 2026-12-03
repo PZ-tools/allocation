@@ -93,7 +93,8 @@
 .guide-upload.restock-stock-upload{min-height:164px;padding:26px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#faf8f6;border:2px dashed #d8cbc0;font-weight:600;cursor:pointer}.restock-stock-upload:before{content:'📄';font-size:30px;line-height:1}.restock-stock-upload input{margin:0;width:min(100%,430px);padding:12px;cursor:pointer}
 .result-line-actions{display:flex;align-items:center;justify-content:flex-end;gap:14px;margin-left:auto;flex-wrap:wrap}.result-line-toggle{display:inline-flex;align-items:center;gap:7px;color:#655b53;font-size:13px;font-weight:500;white-space:nowrap}.result-line-toggle:focus-visible{outline:2px solid #82684f;outline-offset:3px}.result-template-label:before{content:'展開'}#resultTemplates[open] .result-template-label:before{content:'收合'}.restock-collapse-arrow .result-template-chevron{transform:translateY(-2px) rotate(45deg)}#resultTemplates[open] .result-template-chevron{transform:translateY(2px) rotate(225deg)}
  .new-review-panel{border:1px solid #e4ded7;border-radius:10px;margin:10px 0;background:#fff}.new-review-panel>summary,.new-review-toggle{padding:13px 14px;cursor:pointer}.new-review-panel>summary .sub{margin-left:12px}.new-review-body{padding:0 14px 14px}.new-review-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;text-align:left;color:inherit;font-size:inherit}.new-zero-stock-item{padding:9px 0;border-bottom:1px solid #eee}.new-zero-stock-item:last-child{border:0}.new-zero-stock-group>td{background:#f1ebdd!important}.new-meta-right{margin-left:auto}.new-workbench .tablebox[hidden],.new-workbench #newStoreJump[hidden]{display:none!important}
-</style></head><body><header><div><h1>趴走．效率UPUPUP</h1><small>本機計算・操作測試版 v0.8.42</small></div><span class="badge">⚠ 測試版｜真實資料請先去識別及確認公司授權</span></header><main>
+.new-other-reason{display:block;width:100%;min-width:120px;margin-top:6px;box-sizing:border-box}.new-other-reason[hidden]{display:none!important}
+</style></head><body><header><div><h1>趴走．效率UPUPUP</h1><small>本機計算・操作測試版 v0.8.43</small></div><span class="badge">⚠ 測試版｜真實資料請先去識別及確認公司授權</span></header><main>
 <div class="tabs"><button id="modeRestock" onclick="setMode('restock')">① 補貨</button><button id="modeNew" onclick="setMode('new')">② 新品</button><button onclick="setStep('settings')">⚙ 設定</button></div>
 <section id="home" class="card"><h2 id="modeTitle">選擇配貨作業</h2><div class="sub"><b>上傳請移除機密資訊，只留下貨號、檔期、品名、顏色、尺寸、現貨庫存與必要配貨數</b></div><div class="row"><button class="primary" onclick="sample()">使用模擬資料開始</button><button onclick="sampleAllStores()">全九店產檔驗收資料</button><button onclick="downloadTemplate()">下載 CSV 欄位範本</button></div></section>
 <section id="settings" class="card hide"><h2 id="settingsTitle">設定</h2><p class="sub">補貨與新品設定分開保存於目前瀏覽器，沒有同步至雲端。</p><div class="row" id="settingFields"></div><h3>配貨優先順序（最高到最低）</h3><div id="priority"></div><div class="row"><button class="primary" onclick="saveSettings()">儲存設定</button><button onclick="setStep('home')">返回</button></div></section>
@@ -3663,12 +3664,14 @@ function newWorkbenchRender(){
 
 /* v0.8.11: undo to the first imported allocation; isolated to the new-arrivals mode. */
 let newHistory=[],newInitialSnapshot=null,newZeroExpanded=false,newMetaCollapsed=true,newNoStockExpanded=false,newDetailsExpanded=false;
+let newOtherReasons={},newOtherSelected={};
+const newOtherReasonOption='__custom_reason__';
 function newToggleMeta(){newMetaCollapsed=!newMetaCollapsed;render()}
 function newSnapshot(){
  return JSON.stringify({items:rows.map(r=>({
   qty:r.qty.slice(),blocked:!!r.blocked,
   zoneManual:r.zoneManual??null,beforeZero:r._beforeZero??null
- })),reasons:{...zeroReasons}});
+ })),reasons:{...zeroReasons},otherReasons:{...newOtherReasons},otherSelected:{...newOtherSelected}});
 }
 function newApplySnapshot(savedState){
  const state=JSON.parse(savedState);
@@ -3681,10 +3684,10 @@ function newApplySnapshot(savedState){
   if(snapshot.beforeZero===null)delete r._beforeZero;
   else r._beforeZero=JSON.parse(JSON.stringify(snapshot.beforeZero));
  });
- zeroReasons=state.reasons;
+ zeroReasons=state.reasons||{};newOtherReasons=state.otherReasons||{};newOtherSelected=state.otherSelected||{};
 }
 function newResetHistory(){
- newHistory=[];newInitialSnapshot=null;newZeroExpanded=false;newMetaCollapsed=true;newNoStockExpanded=false;newDetailsExpanded=false;
+ newHistory=[];newInitialSnapshot=null;newZeroExpanded=false;newMetaCollapsed=true;newNoStockExpanded=false;newDetailsExpanded=false;newOtherReasons={};newOtherSelected={};
  const controls=document.getElementById('newControls');
  if(controls)controls.innerHTML='';
 }
@@ -3747,12 +3750,13 @@ function newZeroMarkup(){
   '<tr><th>9 碼貨號</th><th>原因</th><th>尺寸</th></tr></thead><tbody>'+
   groups.map(code=>{
    const group=rows.map((r,i)=>({r,i})).filter(x=>x.r.spu===code);
-   const reason=zeroReasons[code]||'',encoded=encodeURIComponent(code);
+   const reason=newOtherSelected[code]?newOtherReasonOption:(zeroReasons[code]||''),encoded=encodeURIComponent(code);
    return '<tr '+(zeroCodes.has(code)?'class="new-zero-stock-group"':'')+'><td><label><input type="checkbox" data-zero-group="'+esc(code)+'" '+(group.every(({r})=>r.blocked)?'checked':'')+
     ' onchange="newToggleZeroGroup(\''+encoded+'\',this.checked)"> <b>'+esc(code)+'</b> <span data-zero-group-mark="'+esc(code)+'">'+(group.some(({r})=>r.blocked)?'⛔':'')+'</span></label></td>'+
     '<td><select data-zero-reason="'+esc(code)+'" onchange="newSetZeroReason(\''+encoded+'\',this.value)"><option value="">選擇原因</option>'+
     ['尚未入庫','官網預購','分批到貨'].map(v=>'<option value="'+v+'" '+(v===reason?'selected':'')+'>'+v+'</option>').join('')+
-    '</select></td><td>'+group.map(({r,i})=>'<label class="pill"><input type="checkbox" '+(r.blocked?'checked':'')+
+    '<option value="'+newOtherReasonOption+'" '+(reason===newOtherReasonOption?'selected':'')+'>其他</option></select>'+
+    '<input type="text" class="new-other-reason" aria-label="自訂歸零原因" data-zero-other="'+esc(code)+'" placeholder="請輸入原因" value="'+esc(newOtherReasons[code]||'')+'" '+(newOtherSelected[code]?'':'hidden')+' onchange="newSetOtherReason(\''+encoded+'\',this.value)"></td><td>'+group.map(({r,i})=>'<label class="pill"><input type="checkbox" '+(r.blocked?'checked':'')+
     ' data-zero-sku="'+i+'" onchange="newToggleZeroSku('+i+',this.checked)"> '+esc((r.color?r.color+' ':'')+(r.size||'尺寸待確認'))+' <span data-zero-sku-mark="'+i+'">'+(r.blocked?'⛔':'')+'</span></label>').join(' ')+'</td></tr>';
   }).join('')+'</tbody></table></div></div></details>';
 }
@@ -3775,15 +3779,32 @@ function newSyncZeroControls(controls){
   el.textContent=rows[Number(el.dataset.zeroSkuMark)]?.blocked?'⛔':'';
  });
  controls.querySelectorAll('select[data-zero-reason]').forEach(el=>{
-  const value=zeroReasons[el.dataset.zeroReason]||'';
+  const code=el.dataset.zeroReason,value=newOtherSelected[code]?newOtherReasonOption:(zeroReasons[code]||'');
   if(el.value!==value)el.value=value;
+ });
+ controls.querySelectorAll('input[data-zero-other]').forEach(el=>{
+  const code=el.dataset.zeroOther;el.hidden=!newOtherSelected[code];
+  if(document.activeElement!==el&&el.value!==(newOtherReasons[code]||''))el.value=newOtherReasons[code]||'';
  });
 }
 function newSetZeroReason(encoded,value){
- const code=decodeURIComponent(encoded);
- if((zeroReasons[code]||'')===value)return;
+ const code=decodeURIComponent(encoded),current=newOtherSelected[code]?newOtherReasonOption:(zeroReasons[code]||'');
+ if(current===value)return;
  newRememberChange();
- if(value)zeroReasons[code]=value;else delete zeroReasons[code];
+ if(value===newOtherReasonOption){
+  newOtherSelected[code]=true;
+  const custom=(newOtherReasons[code]||'').trim();if(custom)zeroReasons[code]=custom;else delete zeroReasons[code];
+ }else{
+  delete newOtherSelected[code];
+  if(value)zeroReasons[code]=value;else delete zeroReasons[code];
+ }
+ render();
+}
+function newSetOtherReason(encoded,value){
+ const code=decodeURIComponent(encoded);
+ if(!newOtherSelected[code]||(newOtherReasons[code]||'')===value)return;
+ newRememberChange();newOtherReasons[code]=value;
+ const reason=value.trim();if(reason)zeroReasons[code]=reason;else delete zeroReasons[code];
  render();
 }
 function newZeroSet(row,checked){
