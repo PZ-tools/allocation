@@ -98,7 +98,8 @@
 .new-zero-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}.new-zero-column{padding:12px 14px;border-radius:9px;min-width:0;overflow-wrap:anywhere}.new-zero-column-stock{background:#f1ebdd}.new-zero-column-demand{background:#eae8e5}.new-zero-column h4{margin:0 0 5px;padding-bottom:9px;border-bottom:1px solid rgba(60,48,36,.12)}.new-zero-column .new-zero-stock-item{border-bottom-color:rgba(60,48,36,.10)}.new-zero-column .new-zero-stock-item:last-child{border-bottom:0;padding-bottom:0}@media(max-width:640px){.new-zero-columns{grid-template-columns:minmax(0,1fr)}}
 .new-entry-paths{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}.new-entry-paths button{text-align:left;padding:16px;display:grid;gap:6px}.new-entry-paths button span{font-size:12px;font-weight:400;line-height:1.5}#newEntryPaths[hidden],#directOrderArea[hidden],#guidedArea[hidden],#newEntry[hidden],#result [hidden]{display:none!important}@media(max-width:560px){.new-entry-paths{grid-template-columns:1fr}}
 .direct-order-steps{grid-template-columns:repeat(2,minmax(0,1fr))}
-</style></head><body><header><div><h1>趴走．效率UPUPUP</h1><small>本機計算・操作測試版 v0.8.58</small></div><span class="badge">⚠ 測試版｜真實資料請先去識別及確認公司授權</span></header><main>
+.restock-reserve-warning{background:#fff0d5!important;color:#986218!important}
+</style></head><body><header><div><h1>趴走．效率UPUPUP</h1><small>本機計算・操作測試版 v0.8.59</small></div><span class="badge">⚠ 測試版｜真實資料請先去識別及確認公司授權</span></header><main>
 <div class="tabs"><button id="modeRestock" onclick="setMode('restock')">① 補貨</button><button id="modeNew" onclick="setMode('new')">② 新品</button><button onclick="setStep('settings')">⚙ 設定</button></div>
 <section id="home" class="card"><h2 id="modeTitle">選擇配貨作業</h2><div class="sub"><b>上傳請移除機密資訊，只留下貨號、檔期、品名、顏色、尺寸、現貨庫存與必要配貨數</b></div><div class="row"><button class="primary" onclick="sample()">使用模擬資料開始</button><button onclick="sampleAllStores()">全九店產檔驗收資料</button><button onclick="downloadTemplate()">下載 CSV 欄位範本</button></div></section>
 <section id="settings" class="card hide"><h2 id="settingsTitle">設定</h2><p class="sub">補貨與新品設定分開保存於目前瀏覽器，沒有同步至雲端。</p><div class="row" id="settingFields"></div><h3>配貨優先順序（最高到最低）</h3><div id="priority"></div><div class="row"><button class="primary" onclick="saveSettings()">儲存設定</button><button onclick="setStep('home')">返回</button></div></section>
@@ -137,9 +138,9 @@ function allocate(){const p=saved[mode].priority;for(const r of rows){if(r.block
 function restore(){rows.forEach((r,i)=>r.qty=suggested[i]?.slice()||[]);render()}
 function toggleSpu(spu,checked){rows.filter(r=>r.spu===spu).forEach(r=>r.blocked=checked);allocate()}
 function toggleSku(idx,checked){rows[idx].blocked=checked;allocate()}
-function render(){if(step!=='work')return;document.getElementById('workTitle').textContent=(mode==='new'?'新品':'補貨')+'｜配貨預覽';let n=rows.length,issues=rows.filter(r=>r.qty.reduce((a,b)=>a+b,0)>cap(r)).length;document.getElementById('summary').innerHTML='<span class="pill">SKU：'+n+'</span><span class="pill">配貨總數：'+rows.reduce((a,r)=>a+r.qty.reduce((x,y)=>x+y,0),0)+'</span><span class="pill">異常：'+issues+'</span>';document.getElementById('newControls').innerHTML=mode==='new'?'<div class="box"><h3>當次新品歸零勾選（整組 SPU 或個別 SKU）</h3>'+Array.from(new Set(rows.map(r=>r.spu))).map(spu=>'<div style="margin:9px 0"><label><input type="checkbox" onchange="toggleSpu(decodeURIComponent(\''+encodeURIComponent(spu)+'\'),this.checked)" '+(rows.filter(r=>r.spu===spu).every(r=>r.blocked)?'checked':'')+'> <b>'+esc(spu)+'</b> 整組歸零</label><div class="row">'+rows.map((r,i)=>r.spu===spu?'<label class="pill"><input type="checkbox" onchange="toggleSku('+i+',this.checked)" '+(r.blocked?'checked':'')+'> '+esc(r.sku)+'</label>':'').join('')+'</div></div>').join('')+'</div>':'';document.getElementById('thead').innerHTML='<tr><th>品號</th><th>庫存</th>'+stores.map((s,i)=>'<th class="store" style="--tint:'+colors[i]+'">'+s+'</th>').join('')+'<th>庫存剩餘</th></tr>';document.getElementById('tbody').innerHTML=rows.map((r,idx)=>{const left=r.stock-r.qty.reduce((a,b)=>a+b,0);return '<tr><td title="'+esc(r.spu)+'">'+esc(r.sku)+(r.blocked?' ⛔':'')+'</td><td>'+r.stock+'</td>'+r.qty.map((q,j)=>'<td style="background:'+colors[j]+'55"><input type="number" min="0" max="'+r.demand[j]+'" value="'+q+'" '+(r.blocked||r.demand[j]===0?'disabled':'')+' onchange="changeQty('+idx+','+j+',this.value)" title="原確認數 '+r.demand[j]+'"></td>').join('')+'<td class="'+(left<0?'error':'')+'">'+left+'</td></tr>'}).join('');document.getElementById('alerts').innerHTML=issues?'<p class="warn">有 '+issues+' 個 SKU 超過可配上限，請檢查。</p>':''}
-function changeQty(i,j,value){const r=rows[i],v=Number(value);if(r.blocked||!Number.isInteger(v)||v<0||v>r.demand[j]){alert('不可超過原需求或填入無效數量');render();return}const a=r.qty.slice();a[j]=v;if(a.reduce((x,y)=>x+y,0)>cap(r)){alert('超過本次可配庫存上限');render();return}r.qty=a;render()}
-function approve(){const bad=rows.filter(r=>r.qty.some((q,j)=>q<0||q>allocationAllowedQty(r,j)||!Number.isInteger(q))||r.qty.reduce((a,b)=>a+b,0)>cap(r)||(r.blocked&&r.qty.some(x=>x>0)));if(bad.length){alert(bad.length+' 個 SKU 驗證失敗');return}const tot=rows.reduce((a,r)=>a+r.qty.reduce((x,y)=>x+y,0),0);document.getElementById('resultSummary').innerHTML='<p class="ok">✅ 測試版配貨數量驗證 PASS｜SKU '+rows.length+'｜總件數 '+tot+'</p>';let missing=rows.filter(r=>r.demand.some((x,i)=>x>0&&r.qty[i]===0));document.getElementById('missing').innerHTML='<h3>未配紀錄（可複製）</h3><textarea id="missingText" style="width:100%;height:130px">'+esc(missing.map(r=>r.sku+'：未配 '+stores.filter((s,i)=>r.demand[i]>0&&r.qty[i]===0).join('、')).join('\n')||'無')+'</textarea><div class="row"><button onclick="copyMissing()">複製未配紀錄</button></div>';setStep('result')}
+function render(){if(step!=='work')return;document.getElementById('workTitle').textContent=(mode==='new'?'新品':'補貨')+'｜配貨預覽';let n=rows.length,issues=rows.filter(r=>r.qty.reduce((a,b)=>a+b,0)>allocationReviewLimit(r)).length;document.getElementById('summary').innerHTML='<span class="pill">SKU：'+n+'</span><span class="pill">配貨總數：'+rows.reduce((a,r)=>a+r.qty.reduce((x,y)=>x+y,0),0)+'</span><span class="pill">異常：'+issues+'</span>';document.getElementById('newControls').innerHTML=mode==='new'?'<div class="box"><h3>當次新品歸零勾選（整組 SPU 或個別 SKU）</h3>'+Array.from(new Set(rows.map(r=>r.spu))).map(spu=>'<div style="margin:9px 0"><label><input type="checkbox" onchange="toggleSpu(decodeURIComponent(\''+encodeURIComponent(spu)+'\'),this.checked)" '+(rows.filter(r=>r.spu===spu).every(r=>r.blocked)?'checked':'')+'> <b>'+esc(spu)+'</b> 整組歸零</label><div class="row">'+rows.map((r,i)=>r.spu===spu?'<label class="pill"><input type="checkbox" onchange="toggleSku('+i+',this.checked)" '+(r.blocked?'checked':'')+'> '+esc(r.sku)+'</label>':'').join('')+'</div></div>').join('')+'</div>':'';document.getElementById('thead').innerHTML='<tr><th>品號</th><th>庫存</th>'+stores.map((s,i)=>'<th class="store" style="--tint:'+colors[i]+'">'+s+'</th>').join('')+'<th>庫存剩餘</th></tr>';document.getElementById('tbody').innerHTML=rows.map((r,idx)=>{const left=r.stock-r.qty.reduce((a,b)=>a+b,0);return '<tr><td title="'+esc(r.spu)+'">'+esc(r.sku)+(r.blocked?' ⛔':'')+'</td><td>'+r.stock+'</td>'+r.qty.map((q,j)=>'<td style="background:'+colors[j]+'55"><input type="number" min="0" max="'+allocationAllowedQty(r,j)+'" value="'+q+'" '+(r.blocked||(mode==='restock'?restockPhysicalLimit(r)===0:r.demand[j]===0)?'disabled':'')+' onchange="changeQty('+idx+','+j+',this.value)" title="原確認數 '+r.demand[j]+'"></td>').join('')+'<td class="'+(left<0?'error':mode==='restock'&&restockReserveShortfall(r)>0?'restock-reserve-warning':'')+'" title="'+(mode==='restock'&&restockReserveShortfall(r)>0?'低於保留庫存 '+restockReserveShortfall(r)+' 件':'')+'">'+left+(mode==='restock'&&restockReserveShortfall(r)>0?' ⚠':'')+'</td></tr>'}).join('');document.getElementById('alerts').innerHTML=(issues?'<p class="warn">有 '+issues+' 個 SKU 超過現貨上限，請檢查。</p>':'')+(mode==='restock'&&rows.some(r=>restockReserveShortfall(r)>0)?'<p class="sub restock-reserve-warning" style="padding:8px;border-radius:6px">⚠ '+rows.filter(r=>restockReserveShortfall(r)>0).length+' 筆低於保留庫存，可正常套用。</p>':'')}
+function changeQty(i,j,value){if(mode==='restock')return restockManualChange(i,j,value);const r=rows[i],v=Number(value);if(r.blocked||!Number.isInteger(v)||v<0||v>r.demand[j]){alert('不可超過原需求或填入無效數量');render();return}const a=r.qty.slice();a[j]=v;if(a.reduce((x,y)=>x+y,0)>cap(r)){alert('超過本次可配庫存上限');render();return}r.qty=a;render()}
+function approve(){const bad=rows.filter(r=>r.qty.some((q,j)=>q<0||q>allocationAllowedQty(r,j)||!Number.isInteger(q))||r.qty.reduce((a,b)=>a+b,0)>allocationReviewLimit(r)||(r.blocked&&r.qty.some(x=>x>0)));if(bad.length){alert(bad.length+' 個 SKU 驗證失敗');return}const tot=rows.reduce((a,r)=>a+r.qty.reduce((x,y)=>x+y,0),0);document.getElementById('resultSummary').innerHTML='<p class="ok">✅ 測試版配貨數量驗證 PASS｜SKU '+rows.length+'｜總件數 '+tot+'</p>';let missing=rows.filter(r=>r.demand.some((x,i)=>x>0&&r.qty[i]===0));document.getElementById('missing').innerHTML='<h3>未配紀錄（可複製）</h3><textarea id="missingText" style="width:100%;height:130px">'+esc(missing.map(r=>r.sku+'：未配 '+stores.filter((s,i)=>r.demand[i]>0&&r.qty[i]===0).join('、')).join('\n')||'無')+'</textarea><div class="row"><button onclick="copyMissing()">複製未配紀錄</button></div>';setStep('result')}
 function copyMissing(){const t=document.getElementById('missingText');t.select();navigator.clipboard?.writeText(t.value).then(()=>alert('已複製')).catch(()=>alert('請長按複製'))}
 function makeCsv(table){return '\uFEFF'+table.map(r=>r.map(x=>{let s=String(x??'');return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}).join(',')).join('\r\n')}
 function download(name,text){let a=document.createElement('a'),b=new Blob([text],{type:'text/csv;charset=utf-8;'});a.href=URL.createObjectURL(b);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1200)}
@@ -212,7 +213,7 @@ setMode('restock');
  }
  function buildExports(){
   if(!rows.length)throw Error('尚未匯入資料');
-  const issues=rows.filter(r=>r.qty.some((v,j)=>v<0||v>allocationAllowedQty(r,j)||!Number.isInteger(v))||r.qty.reduce((a,b)=>a+b,0)>cap(r));
+  const issues=rows.filter(r=>r.qty.some((v,j)=>v<0||v>allocationAllowedQty(r,j)||!Number.isInteger(v))||r.qty.reduce((a,b)=>a+b,0)>allocationReviewLimit(r));
   if(issues.length)throw Error('有 '+issues.length+' 筆數量異常，禁止輸出');
   const all={},audit=[],periods=new Set();
   rows.forEach(r=>{const m=meta(r);if(m.period)periods.add(m.period);
@@ -898,6 +899,7 @@ function zoneForSKU(r,store){
  if(allocationTestOnly)return {values:{[defaultWarehouse[store]]:q},names:[defaultWarehouse[store]],verified:true};
  const names=demandZoneKeys(store,r);
  const manual=r.zoneManual?.[store],given=r.zoneDemand?.[store];
+ if(r.restockEdited?.[store]&&!manual&&names.length===1)return {values:{[names[0]]:q},names,verified:true};
  if(manual){
   const total=Object.values(manual).reduce((a,b)=>a+Number(b||0),0);
   const ok=total===q&&Object.values(manual).every(v=>Number.isInteger(Number(v))&&Number(v)>=0)
@@ -976,7 +978,7 @@ approve=function(){
  setupArrivalSelector();
 };
 const originalRestoreGogo=restore;
-restore=function(){originalRestoreGogo();rows.forEach(r=>delete r.zoneManual)};
+restore=function(){rows.forEach(r=>{delete r.zoneManual;delete r.restockEdited;delete r.manualArrival});originalRestoreGogo()};
 function initBatchUI(){
  const selector=document.getElementById('lineBatch');
  for(const o of selector.options)o.hidden=mode==='new'&&o.value!=='sun';
@@ -1167,7 +1169,60 @@ function xinyiRestockPaperBag(store,name){
  return mode==='restock'&&store==='信義'&&String(name||'').includes('紙袋');
 }
 /* Date-specific OMS packing. Never invent or exceed source demand per date. */
+function restockManualDates(row,store){
+ const source=restockDedupView().rows.filter(x=>x.store===store&&Number(x.qty)>0&&restockDateAllowed(x.arrivalDate));
+ const own=[...new Set(source.filter(x=>x.sku===row.sku).map(x=>x.arrivalDate))].sort();
+ if(own.length)return own;
+ const storeDates=[...new Set(source.map(x=>x.arrivalDate))].sort();
+ if(storeDates.length)return storeDates;
+ return restockArrivalConfig.arrivals.map(restockArrivalISO).filter(d=>restockMondayRegularDate(store,d)).sort();
+}
+function restockManualChange(i,j,value){
+ const row=rows[i],store=stores[j],v=Number(value);
+ if(!row||!store||row.blocked||String(value).trim()===''||!Number.isSafeInteger(v)||v<0){alert('請輸入有效的非負整數');render();return}
+ const next=row.qty.slice();next[j]=v;
+ if(next.reduce((a,b)=>a+b,0)>restockPhysicalLimit(row)){alert('超過實際現貨庫存');render();return}
+ if(v===row.qty[j])return;
+ if(v>0&&!allocationTestOnly&&v>Number(row.demand[j]||0)){
+  const dates=restockManualDates(row,store);
+  if(!dates.length){alert(store+' 尚未確認到貨日，請先設定到貨日');render();return}
+  let date=row.manualArrival?.[store];
+  if(!dates.includes(date)){
+   if(dates.length===1)date=dates[0];
+   else{date=prompt(store+' '+row.sku+' 人工追加件數的到貨日（請輸入完整日期）\n'+dates.join('、'),dates[0]);if(!dates.includes(date)){render();return}}
+  }
+  row.manualArrival??={};row.manualArrival[store]=date;
+ }else if(row.manualArrival)delete row.manualArrival[store];
+ row.qty=next;row.restockEdited??={};row.restockEdited[store]=true;
+ if(row.zoneManual)delete row.zoneManual[store];
+ render();
+}
 function restockVerifiedSplit(row,store,zoneValues){
+ if(row.restockEdited?.[store]){
+  const q=Number(row.qty[stores.indexOf(store)]||0);
+  if(Object.values(zoneValues).some(n=>!Number.isSafeInteger(Number(n))||Number(n)<0)||Object.values(zoneValues).reduce((a,b)=>a+Number(b||0),0)!==q)throw Error(store+' '+row.sku+' 分區合計不符');
+  // Existing source allocation remains the first choice. Only excess or explicitly changed zones use the confirmed date.
+  try{return restockSourceSplit(row,store,zoneValues)}catch(e){
+   const dates=restockManualDates(row,store),date=row.manualArrival?.[store]||(dates.length===1?dates[0]:'');
+   if(!date||!dates.includes(date)||!restockDateAllowed(date))throw Error(store+' '+row.sku+' 人工調整涉及多個到貨日，請核對到貨日');
+   const remaining={...zoneValues},out=[];
+   const source=restockDedupView().rows.filter(x=>x.sku===row.sku&&x.store===store&&Number(x.qty)>0).sort((a,b)=>a.arrivalDate.localeCompare(b.arrivalDate));
+   for(const x of source){
+    if(!restockDateAllowed(x.arrivalDate))throw Error('到貨日尚未核對');
+    let left=Number(x.qty);
+    for(const zone of x.zone?[x.zone]:Object.keys(remaining)){
+     const n=Math.min(left,Number(remaining[zone]||0));if(!n)continue;
+     out.push({date:x.arrivalDate,zone,qty:n});remaining[zone]-=n;left-=n;
+    }
+   }
+   for(const [zone,n] of Object.entries(remaining))if(n>0)out.push({date,zone,qty:Number(n)});
+   if(out.reduce((a,x)=>a+x.qty,0)!==q)throw Error('人工配貨到貨日合計不符');
+   return out;
+  }
+ }
+ return restockSourceSplit(row,store,zoneValues);
+}
+function restockSourceSplit(row,store,zoneValues){
  const source=restockDedupView().rows.filter(x=>x.sku===row.sku&&x.store===store&&Number(x.qty)>0);
  if(!source.length)throw Error(store+' '+row.sku+' 缺少到貨日來源需求');
  const byDate=new Map();
@@ -1488,6 +1543,7 @@ allocate=function(){
  for(const r of rows){
   if(r.blocked){r.qty=stores.map(()=>0);continue}
   if(mode==='new'){r.qty=newAllocateBasic(r,commonPriority);if(newAllocationIncomplete(r))throw Error(r.sku+'：尚有可配庫存但需求未滿足');continue}
+  delete r.restockEdited;delete r.manualArrival;delete r.zoneManual;
   const stock=Math.max(0,Math.floor(Number(r.stock)||0));
   const generalLimit=Math.max(0,stock-restockReserve(r));
   const totalLimit=mode==='new'?cap(r):xinyiRule==='unrestricted'&&!restockSpecialRule(r)?stock:generalLimit;
@@ -1510,7 +1566,7 @@ allocate=function(){
 };
 const xinyiApproveBase=approve;
 approve=function(){
- if(rows.some(xinyiRestockViolation)){
+ if(mode!=='restock'&&rows.some(xinyiRestockViolation)){
   alert('信義補貨規則驗證失敗：一般門市配貨不得使用官網安全庫存');
   return;
  }
@@ -3335,7 +3391,10 @@ function newNoDemand(row){return row.demand.every((qty,i)=>stores[i]==='大隆'&
 function newAutoZero(row){return newNoStock(row)||newNoDemand(row)}
 function newActiveStore(i){return i>=0&&i<stores.length&&(stores[i]!=='大隆'||includeDalong)}
 function newAllowedQty(row,i){return row.blocked||newAutoZero(row)||!newActiveStore(i)?0:Math.max(1,Number(row.demand[i]||0))}
-function allocationAllowedQty(row,i){return mode==='new'?newManualAllowed(row,i):Number(row.demand[i]||0)}
+function restockPhysicalLimit(row){return Math.max(0,Math.floor(Number(row.stock)||0))}
+function allocationReviewLimit(row){return mode==='restock'?restockPhysicalLimit(row):cap(row)}
+function allocationAllowedQty(row,i){return mode==='new'?newManualAllowed(row,i):row.blocked?0:restockPhysicalLimit(row)}
+function restockReserveShortfall(row){return Math.max(0,restockReserve(row)-(restockPhysicalLimit(row)-row.qty.reduce((a,b)=>a+Number(b||0),0)))}
 function newAllocateBasic(row,priority){
  const qty=stores.map((_,i)=>newAllowedQty(row,i));if(row.blocked||newAutoZero(row))return qty;
  let excess=Math.max(0,qty.reduce((a,b)=>a+b,0)-cap(row));
@@ -4167,7 +4226,7 @@ function restockDatedQuantitySummary(source){
   if(!datesByStore.has(entry.store))datesByStore.set(entry.store,new Set());
   datesByStore.get(entry.store).add(date);
  }
- const allDates=new Set([...datesByStore.values()].flatMap(set=>[...set]));
+ const allDates=new Set([...datesByStore.values()].flatMap(set=>[...set]).concat(rows.flatMap(r=>Object.values(r.manualArrival||{}))));
  if(allDates.size<=1)return null;
  const records=[['總數'],['門市'],['到貨日'],['樓層'],['倉庫'],['陳列']],columnStores=[''],merges=[];
  const merge=(first,last,levels)=>{if(last>first)for(const level of levels)merges.push(summaryExcelCol(first)+level+':'+summaryExcelCol(last)+level)};
@@ -4176,7 +4235,7 @@ function restockDatedQuantitySummary(source){
   const floors=[...new Set(catalog.map(floorOf))];
   const split=['倉庫','陳列'].some(kind=>new Set(catalog.filter(z=>z.includes(kind)).map(floorOf)).size>1);
   const groups=split?floors.map(f=>({label:f,zones:catalog.filter(z=>floorOf(z)===f)})):[{label:'',zones:catalog}];
-  const dates=[...(datesByStore.get(store)||[])].sort();
+  const dates=[...new Set([...(datesByStore.get(store)||[]),...rows.map(r=>r.manualArrival?.[store]).filter(Boolean)])].sort();
   const buckets=new Map(dates.map(date=>[date,Object.fromEntries(catalog.map(z=>[z,0]))]));
   let expected=0;
   for(const row of rows){
@@ -4317,7 +4376,7 @@ function restockAddSpecial(){
  d.codes='';guideRender();
 }
 function restockResetSpecial(){restockSpecialRules=[];restockSpecialExpanded=false;restockSpecialDraft={codes:'',kind:'count',value:'0'}}
-function restockSignature(){return JSON.stringify([restockArrivalConfig.orderDate,rows.map(r=>[r.sku,r.qty,r.zoneManual||null]),restockSpecialRules])}
+function restockSignature(){return JSON.stringify([restockArrivalConfig.orderDate,rows.map(r=>[r.sku,r.qty,r.zoneManual||null,r.manualArrival||null]),restockSpecialRules])}
 function restockHistoryKey(){return 'pazzo-restock-batches-v1-'+(restockArrivalConfig.orderDate||localToday())}
 function restockLoadHistory(){try{const x=JSON.parse(localStorage.getItem(restockHistoryKey())||'[]');return Array.isArray(x)?x:[]}catch(e){return []}}
 function restockSaveHistory(history){
