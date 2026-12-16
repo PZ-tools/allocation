@@ -4459,7 +4459,7 @@ function orderFileStem(store,zone,mmdd,kind){return (store==='ATT'?'PA ATT':'PA'
 function uniqueFlatOrderName(stem,used,batch=1){
  const base=stem+(batch>1?String(batch):'');
  let name=base+'.xlsx',n=2;
- while(used.has(name))name=base+'_'+n+++'.xlsx';
+ while(used.has(name))name=base+(stem.endsWith('補貨')&&batch<=1?'':'_')+n+++'.xlsx';
  used.add(name);return name;
 }
 function toggleResultLine(){const body=document.getElementById('resultLineBody'),btn=document.querySelector('.result-line-toggle');body.hidden=!body.hidden;btn.setAttribute('aria-expanded',String(!body.hidden));document.getElementById('resultLineLabel').textContent=body.hidden?'展開':'收合';document.getElementById('resultLineArrow').className=body.hidden?'is-down':'is-up'}
