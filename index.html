@@ -101,7 +101,7 @@
 .restock-reserve-warning{background:#fff0d5!important;color:#986218!important}
 </style></head><body><header><div><h1>趴走．效率UPUPUP</h1><small>本機計算・操作測試版 v0.8.59</small></div><span class="badge">⚠ 測試版｜真實資料請先去識別及確認公司授權</span></header><main>
 <div class="tabs"><button id="modeRestock" onclick="setMode('restock')">① 補貨</button><button id="modeNew" onclick="setMode('new')">② 新品</button><button onclick="setStep('settings')">⚙ 設定</button></div>
-<section id="home" class="card"><h2 id="modeTitle">選擇配貨作業</h2><div class="sub"><b>上傳請移除機密資訊，只留下貨號、檔期、品名、顏色、尺寸、現貨庫存與必要配貨數</b></div><div class="row"><button class="primary" onclick="sample()">使用模擬資料開始</button><button onclick="sampleAllStores()">全九店產檔驗收資料</button><button onclick="downloadTemplate()">下載 CSV 欄位範本</button></div></section>
+<section id="home" class="card"><h2 id="modeTitle">選擇配貨作業</h2><div class="sub"><b>上傳請移除機密資訊，只留下貨號、檔期、品名、顏色、尺寸、現貨庫存與必要配貨數</b></div><div class="row"><button class="primary" onclick="sample()">使用模擬資料開始</button><button onclick="sampleAllStores()">全門市產檔驗收資料</button><button onclick="downloadTemplate()">下載 CSV 欄位範本</button></div></section>
 <section id="settings" class="card hide"><h2 id="settingsTitle">設定</h2><p class="sub">補貨與新品設定分開保存於目前瀏覽器，沒有同步至雲端。</p><div class="row" id="settingFields"></div><h3>配貨優先順序（最高到最低）</h3><div id="priority"></div><div class="row"><button class="primary" onclick="saveSettings()">儲存設定</button><button onclick="setStep('home')">返回</button></div></section>
 <section id="work" class="hide"><div class="card"><h2 id="workTitle">配貨預覽</h2><div class="row" id="workActions"><button onclick="setStep('home')">重新匯入</button><button onclick="allocate()">重新計算建議</button><button onclick="restore()">還原建議</button><button class="primary" onclick="approve()">套用</button></div><div id="newControls"></div><div id="summary" class="row"></div><div id="alerts"></div><div class="tablebox"><table><thead id="thead"></thead><tbody id="tbody"></tbody></table></div></div></section>
 <section id="result" class="card hide"><h2>配貨結果總覽</h2><div class="result-panel">
@@ -116,12 +116,13 @@
 <div id="resultFooter" class="row result-footer" hidden><button onclick="restockReturnHome()">返回</button><button class="primary" onclick="restockStartAdditional()" id="resultAdditional">＋ 追加補貨打單</button></div></section>
 <dialog id="contextHelpDialog" class="help-dialog" aria-labelledby="contextHelpTitle" aria-describedby="contextHelpText"><h3 id="contextHelpTitle"></h3><div id="contextHelpText"></div><button type="button" onclick="document.getElementById('contextHelpDialog').close()">關閉</button></dialog>
 <footer><div>此測試網站程式碼公開；請勿將公司內部 Excel、Google Sheets 憑證、密碼或真實營運資料寫入 GitHub 倉庫。檔案讀取與計算在瀏覽器端執行。</div></footer></main><script>
-const stores=['信義','西門','ATT','文心','南西','光復','民族','板橋','大隆'];
-const colors=['#fae0e1','#f9e5d4','#fff5dd','#e5f3e7','#dceafb','#ece3fb','#ffdfc2','#f1d9e7','#e8d8d0'];
-const defaults={restock:{safe:9,threshold:9,priority:['南西','ATT','西門','信義','文心','板橋','民族','光復','大隆']},new:{safe:0,threshold:0,priority:['南西','ATT','西門','信義','文心','板橋','民族','光復','大隆']}};
+const stores=['信義','西門','ATT','文心','南西','光復','民族','板橋','大隆','中清'];
+const colors=['#fae0e1','#f9e5d4','#fff5dd','#e5f3e7','#dceafb','#ece3fb','#ffdfc2','#f1d9e7','#e8d8d0','#dce9e6'];
+const defaults={restock:{safe:9,threshold:9,priority:['南西','ATT','西門','信義','文心','板橋','民族','光復','大隆','中清']},new:{safe:0,threshold:0,priority:['南西','ATT','西門','信義','文心','板橋','民族','光復','大隆','中清']}};
 let mode='restock',rows=[],suggested=[],saved={},step='home';
 try{saved=JSON.parse(localStorage.getItem('pz-test-settings')||'{}')}catch(e){}
-for(const m of ['restock','new'])saved[m]={...defaults[m],...(saved[m]||{})};
+function completeStorePriority(value){const prior=Array.isArray(value)?[...new Set(value.filter(x=>stores.includes(x)))]:[];return [...prior,...defaults.restock.priority.filter(x=>!prior.includes(x))]}
+ for(const m of ['restock','new']){saved[m]={...defaults[m],...(saved[m]||{})};saved[m].priority=completeStorePriority(saved[m].priority)}
 function esc(s){return String(s??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]))}
 function setMode(m){mode=m;rows=[];allocationTestOnly=false;setStep('home');document.getElementById('modeTitle').textContent=m==='new'?'新品｜首次配貨':'補貨';refreshTabs()}
 function refreshTabs(){document.getElementById('modeRestock').className=mode==='restock'?'active':'';document.getElementById('modeNew').className=mode==='new'?'active':''}
@@ -130,9 +131,9 @@ function renderSettings(){const d=saved[mode];document.getElementById('settingsT
 function movePriority(i,delta){const p=saved[mode].priority,j=i+delta;if(j<0||j>=p.length)return;[p[i],p[j]]=[p[j],p[i]];renderSettings()}
 function saveSettings(){if(mode==='restock'){saved[mode].safe=Math.max(0,Number(document.getElementById('safe').value)||0);saved[mode].threshold=Math.max(0,Number(document.getElementById('threshold').value)||0)}localStorage.setItem('pz-test-settings',JSON.stringify(saved));setStep('home')}
 let allocationTestOnly=false;
-function sample(){allocationTestOnly=true;const sku=[['PZ-DEMO-001-S','PZ-DEMO-001',35,[4,3,4,4,7,2,2,3,0]],['PZ-DEMO-001-M','PZ-DEMO-001',19,[4,5,4,3,8,2,2,3,0]],['PZ-DEMO-001-L','PZ-DEMO-001',9,[2,3,2,2,4,1,1,2,0]],['PZ-DEMO-002-F','PZ-DEMO-002',13,[2,3,3,3,5,1,1,2,0]],['PZ-DEMO-003-S','PZ-DEMO-003',0,[1,2,2,1,3,1,1,1,0]]];rows=sku.map(x=>({sku:x[0],spu:x[1],stock:x[2],demand:x[3],qty:[],blocked:false,why:''}));allocate();setStep('work')}
+function sample(){allocationTestOnly=true;const sku=[['PZ-DEMO-001-S','PZ-DEMO-001',35,[4,3,4,4,7,2,2,3,0]],['PZ-DEMO-001-M','PZ-DEMO-001',19,[4,5,4,3,8,2,2,3,0]],['PZ-DEMO-001-L','PZ-DEMO-001',9,[2,3,2,2,4,1,1,2,0]],['PZ-DEMO-002-F','PZ-DEMO-002',13,[2,3,3,3,5,1,1,2,0]],['PZ-DEMO-003-S','PZ-DEMO-003',0,[1,2,2,1,3,1,1,1,0]]];rows=sku.map(x=>({sku:x[0],spu:x[1],stock:x[2],demand:[...x[3],0],qty:[],blocked:false,why:''}));allocate();setStep('work')}
 function csvParse(t){let res=[],line=[],field='',q=false;for(let i=0;i<t.length;i++){const c=t[i];if(c==='"'&&q&&t[i+1]==='"'){field+='"';i++}else if(c==='"'){q=!q}else if(!q&&c===','){line.push(field);field=''}else if(!q&&(c==='\n'||c==='\r')){if(c==='\r'&&t[i+1]==='\n')i++;line.push(field);if(line.some(x=>x.trim()))res.push(line);line=[];field=''}else field+=c}line.push(field);if(line.some(x=>x.trim()))res.push(line);return res}
-function importCsv(e){const f=e.target.files?.[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const data=csvParse(String(r.result).replace(/^\uFEFF/,'')),head=data.shift().map(s=>s.trim());for(const c of ['SKU','SPU','庫存',...stores])if(!head.includes(c))throw Error('缺少欄位 '+c);rows=data.map(v=>{const get=k=>v[head.indexOf(k)]||'';return{sku:get('SKU').trim(),spu:get('SPU').trim(),stock:Math.max(0,Math.floor(+get('庫存')||0)),demand:stores.map(s=>Math.max(0,Math.floor(+get(s)||0))),qty:[],blocked:false,why:''}}).filter(x=>x.sku&&x.spu);if(!rows.length)throw Error('沒有有效商品');allocate();setStep('work')}catch(err){alert('CSV 匯入失敗：'+err.message)}};r.readAsText(f,'UTF-8')}
+function importCsv(e){const f=e.target.files?.[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const data=csvParse(String(r.result).replace(/^\uFEFF/,'')),head=data.shift().map(s=>s.trim());for(const c of ['SKU','SPU','庫存',...stores.filter(s=>s!=='中清')])if(!head.includes(c))throw Error('缺少欄位 '+c);rows=data.map(v=>{const get=k=>v[head.indexOf(k)]||'';return{sku:get('SKU').trim(),spu:get('SPU').trim(),stock:Math.max(0,Math.floor(+get('庫存')||0)),demand:stores.map(s=>Math.max(0,Math.floor(+get(s)||0))),qty:[],blocked:false,why:''}}).filter(x=>x.sku&&x.spu);if(!rows.length)throw Error('沒有有效商品');allocate();setStep('work')}catch(err){alert('CSV 匯入失敗：'+err.message)}};r.readAsText(f,'UTF-8')}
 function cap(r){if(mode==='new')return Math.floor(r.stock/2);const d=saved.restock;return r.stock>d.threshold?Math.max(0,r.stock-d.safe):0}
 function allocate(){const p=saved[mode].priority;for(const r of rows){if(r.blocked){r.qty=stores.map(()=>0);continue}const c=cap(r);r.qty=r.demand.slice();let used=r.qty.reduce((a,b)=>a+b,0);for(const name of [...p].reverse()){if(used<=c)break;const i=stores.indexOf(name),cut=Math.min(r.qty[i],used-c);r.qty[i]-=cut;used-=cut}if(used>c)r.qty=stores.map(()=>0)}suggested=rows.map(r=>r.qty.slice());render()}
 function restore(){rows.forEach((r,i)=>r.qty=suggested[i]?.slice()||[]);render()}
@@ -144,22 +145,22 @@ function approve(){const bad=rows.filter(r=>r.qty.some((q,j)=>q<0||q>allocationA
 function copyMissing(){const t=document.getElementById('missingText');t.select();navigator.clipboard?.writeText(t.value).then(()=>alert('已複製')).catch(()=>alert('請長按複製'))}
 function makeCsv(table){return '\uFEFF'+table.map(r=>r.map(x=>{let s=String(x??'');return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}).join(',')).join('\r\n')}
 function download(name,text){let a=document.createElement('a'),b=new Blob([text],{type:'text/csv;charset=utf-8;'});a.href=URL.createObjectURL(b);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1200)}
-function downloadTemplate(){download('PAZZO_測試匯入範本.csv',makeCsv([['SKU','SPU','庫存',...stores],['PZ-DEMO-001-S','PZ-DEMO-001',35,4,3,4,4,7,2,2,3,0]]))}
+function downloadTemplate(){download('PAZZO_測試匯入範本.csv',makeCsv([['SKU','SPU','庫存',...stores],['PZ-DEMO-001-S','PZ-DEMO-001',35,4,3,4,4,7,2,2,3,0,0]]))}
 function sampleAllStores(){
   sample();
-  // 明確標示為全九店產檔測試，不代表真正的新貨供應量。
+  // 明確標示為全門市產檔測試，不代表真正的新貨供應量。
   // 每個示範 SKU 各店至少有 1 件確認數，現貨充足以免被分配優先序扣成 0。
   rows.forEach((r,i)=>{
     r.stock=200;
     r.demand=stores.map((st,j)=>j===8?1:(2+(j+i)%3));
     r.blocked=false;
     r.period='DEMO';
-    r.name='模擬商品（九店驗收）';
+    r.name='模擬商品（全門市驗收）';
     r.size=['S','M','L','F','S'][i%5];
   });
   allocate();
   const status=document.getElementById('alerts');
-  if(status)status.insertAdjacentHTML('afterbegin','<p class="warn">目前為全九店產檔專用模擬資料：九間門市都有非零數量，每店應包含全部 5 個 SKU，僅供測試匯出流程。</p>');
+  if(status)status.insertAdjacentHTML('afterbegin','<p class="warn">目前為全門市產檔專用模擬資料：九間門市都有非零數量，每店應包含全部 5 個 SKU，僅供測試匯出流程。</p>');
 }
 function downloadResult(){download('PAZZO_'+(mode==='new'?'新品':'補貨')+'_測試配貨結果.csv',makeCsv([['SKU','SPU','庫存',...stores,'庫存剩餘'],...rows.map(r=>[r.sku,r.spu,r.stock,...r.qty,r.stock-r.qty.reduce((a,b)=>a+b,0)])]))}
 setMode('restock');
@@ -205,6 +206,7 @@ setMode('restock');
   if(store==='信義')return {'1F倉庫':qty};
   if(store==='光復')return {'2F倉庫':qty}; // 3F warehouse routing requires store-specific rule confirmation
   if(store==='大隆')return {'2F倉庫':qty};
+   if(store==='中清')return {'倉庫':qty};
   const m=meta(r),display=store==='南西'?(m.size==='L'?1:2):1;
   const used=Math.min(qty,display);
   const zones={'西門':['4F倉庫','2F陳列'],'ATT':['B1F倉庫','1F陳列'],'文心':['2F倉庫','1F陳列'],'南西':['1F倉庫','1F陳列'],'民族':['1F倉庫','1F陳列'],'板橋':['1F倉庫','1F陳列']}[store];
@@ -280,7 +282,7 @@ setMode('restock');
   reader.onload=()=>{
    try{
     const data=csvParse(String(reader.result).replace(/^\uFEFF/,'')),head=data.shift().map(s=>s.trim());
-    for(const c of ['SKU','SPU','庫存',...stores])if(!head.includes(c))throw Error('缺少欄位 '+c);
+    for(const c of ['SKU','SPU','庫存',...stores.filter(s=>s!=='中清')])if(!head.includes(c))throw Error('缺少欄位 '+c);
     const get=(v,k)=>{const i=head.indexOf(k);return i<0?'':String(v[i]??'').trim()};
     rows=data.map(v=>({sku:get(v,'SKU'),spu:get(v,'SPU'),stock:Math.max(0,Math.floor(+get(v,'庫存')||0)),demand:stores.map(s=>Math.max(0,Math.floor(+get(v,s)||0))),qty:[],blocked:false,why:'',period:get(v,'檔期'),name:get(v,'品名'),color:get(v,'顏色'),size:get(v,'尺寸')})).filter(r=>r.sku&&r.spu);
     if(!rows.length)throw Error('沒有有效商品');
@@ -291,7 +293,7 @@ setMode('restock');
   reader.readAsText(file,'UTF-8');
  };
  downloadTemplate=function(){
-  download('PAZZO_測試匯入範本.csv',makeCsv([['SKU','SPU','檔期','品名','顏色','尺寸','庫存',...stores],['PZ-DEMO-001-S','PZ-DEMO-001','DEMO','模擬商品','灰','S',35,4,3,4,4,7,2,2,3,0]]))
+  download('PAZZO_測試匯入範本.csv',makeCsv([['SKU','SPU','檔期','品名','顏色','尺寸','庫存',...stores],['PZ-DEMO-001-S','PZ-DEMO-001','DEMO','模擬商品','灰','S',35,4,3,4,4,7,2,2,3,0,0]]))
  };
 })();
 
@@ -305,7 +307,8 @@ const lineDefs={
  光復:{fri:{zones:['2F倉庫','3F倉庫'],time:'(五)（時間待確認）'},sun:{zones:['2F倉庫','3F倉庫'],time:'(日)20:30'}},
  民族:{fri:{zones:['1F倉庫'],time:'(五)17:00'},sun:{zones:['1F倉庫','1F陳列'],time:'(日)21:00'}},
  板橋:{fri:{zones:['1F倉庫'],time:'(五)09:00'},sun:{zones:['1F倉庫','1F陳列'],time:'(日)（時間待確認）'}},
- 大隆:{fri:{zones:['2F倉庫'],time:'(五)（時間待確認）'},sun:{zones:['2F倉庫'],time:'(日)（時間待確認）'}}
+ 大隆:{fri:{zones:['2F倉庫'],time:'(五)（時間待確認）'},sun:{zones:['2F倉庫'],time:'(日)（時間待確認）'}},
+ 中清:{sun:{zones:['倉庫'],time:'(日)'}}
 };
 function lineSkuSize(r){return String(r.size||(/(?:^|[-_])(XS|XXL|XL|S|M|L|F)$/.exec(r.sku||'')||[])[1]||'').toUpperCase()}
 function fmtLineCount(n){return Number.isInteger(n)?n:'待確認'}
@@ -333,7 +336,7 @@ function renderLineNotices(){
     信義:['1F倉庫'],西門:['4F倉庫','2F陳列'],ATT:['B1F倉庫','1F陳列'],
     文心:['2F倉庫','1F陳列'],南西:['1F倉庫','1F陳列'],
     光復:['2F倉庫'],民族:['1F倉庫','1F陳列'],
-    板橋:['1F倉庫','1F陳列'],大隆:['2F倉庫']
+    板橋:['1F倉庫','1F陳列'],大隆:['2F倉庫'],中清:['倉庫']
   };
   const config=mode==='new'?{...base,zones:newSunZones[store]}:base;
   const total=rows.reduce((a,r)=>a+(r.qty[idx]||0),0);
@@ -345,6 +348,7 @@ function renderLineNotices(){
     if(store==='信義'){zones['1F倉庫']+=q;continue}
     if(store==='光復'){zones['2F倉庫']+=q;continue}
     if(store==='大隆'){zones['2F倉庫']+=q;continue}
+     if(store==='中清'){zones['倉庫']+=q;continue}
     const zoneMap={
       西門:['4F倉庫','2F陳列'],ATT:['B1F倉庫','1F陳列'],
       文心:['2F倉庫','1F陳列'],南西:['1F倉庫','1F陳列'],
@@ -758,7 +762,7 @@ async function downloadTemplateBasedFiles(){
     let zones;
     if(mode==='restock' && allocationTestOnly){
       // 只在模擬配貨使用倉庫預設值，絕不可作為正式補貨分區。
-      const warehouse={信義:'1F倉庫',西門:'4F倉庫',ATT:'B1F倉庫',文心:'1F倉庫',南西:'1F倉庫',光復:'2F倉庫',民族:'1F倉庫',板橋:'1F倉庫',大隆:'2F倉庫'};
+      const warehouse={信義:'1F倉庫',西門:'4F倉庫',ATT:'B1F倉庫',文心:'1F倉庫',南西:'1F倉庫',光復:'2F倉庫',民族:'1F倉庫',板橋:'1F倉庫',大隆:'2F倉庫',中清:'倉庫'};
       zones={[warehouse[store]]:q};
     }else if(store==='信義')zones={'1F倉庫':q};
     else if(mode==='restock' && store==='西門')zones={'4F倉庫':q};
@@ -766,8 +770,9 @@ async function downloadTemplateBasedFiles(){
       if(mode==='restock')throw Error('光復補貨缺少 2F／3F 倉庫分區需求，不能用猜測的數量產檔');
       zones={'2F倉庫':q};
     }else if(store==='大隆')zones={'2F倉庫':q};
+     else if(store==='中清')zones={'倉庫':q};
     else if(mode==='restock'){
-      throw Error(store+' 補貨尚未匯入可驗證的倉庫／陳列分區數量；請先用模擬資料驗收全九店 ZIP');
+      throw Error(store+' 補貨尚未匯入可驗證的倉庫／陳列分區數量；請先用模擬資料驗收全門市 ZIP');
     }else{
       if(!['S','M','L','F','XS','XL','XXL'].includes(size))throw Error('商品 '+r.sku+' 缺少尺寸，無法判斷陳列件數');
       const pair={西門:['4F倉庫','2F陳列'],ATT:['B1F倉庫','1F陳列'],文心:['2F倉庫','1F陳列'],南西:['1F倉庫','1F陳列'],民族:['1F倉庫','1F陳列'],板橋:['1F倉庫','1F陳列']}[store];
@@ -823,7 +828,7 @@ async function downloadTemplateBasedFiles(){
     '注意：本次打單尚未通過公司系統正式匯入驗證。',
     ...(mode==='restock'&&allocationTestOnly?['模擬資料：全部放入各門市主要倉庫，只用於測試 ZIP。']:[]),
     '',
-    '全九店核對（0 件不需上傳打單檔）',
+    '全門市核對（0 件不需上傳打單檔）',
     '門市｜非零 SKU 數｜配貨件數｜Excel 檔案數｜結果',
     ...allStoreStatus.map(x=>[x.store,x.skuCount,x.pieces,x.sheetCount,
       x.pieces===0?'本次沒有配貨，不產檔':'已產檔'].join('｜')),
@@ -853,12 +858,12 @@ const restockZoneCatalog={
  信義:['1F倉庫'],西門:['4F倉庫'],ATT:['B1F倉庫','1F陳列'],
  文心:['1F倉庫','1F陳列','2F倉庫','2F陳列'],
  南西:['1F倉庫'],光復:['2F倉庫','3F倉庫'],民族:['1F倉庫','1F陳列'],
- 板橋:['1F倉庫','1F陳列'],大隆:['2F倉庫']
+ 板橋:['1F倉庫','1F陳列'],大隆:['2F倉庫'],中清:['倉庫']
 };
-const defaultWarehouse={信義:'1F倉庫',西門:'4F倉庫',ATT:'B1F倉庫',文心:'1F倉庫',南西:'1F倉庫',光復:'2F倉庫',民族:'1F倉庫',板橋:'1F倉庫',大隆:'2F倉庫'};
+const defaultWarehouse={信義:'1F倉庫',西門:'4F倉庫',ATT:'B1F倉庫',文心:'1F倉庫',南西:'1F倉庫',光復:'2F倉庫',民族:'1F倉庫',板橋:'1F倉庫',大隆:'2F倉庫',中清:'倉庫'};
 const newZonePairs={信義:['1F倉庫'],西門:['4F倉庫','2F陳列'],ATT:['B1F倉庫','1F陳列'],
  文心:['2F倉庫','1F陳列'],南西:['1F倉庫','1F陳列'],光復:['2F倉庫'],
- 民族:['1F倉庫','1F陳列'],板橋:['1F倉庫','1F陳列'],大隆:['2F倉庫']};
+ 民族:['1F倉庫','1F陳列'],板橋:['1F倉庫','1F陳列'],大隆:['2F倉庫'],中清:['倉庫']};
 function isoLocal(d){return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
 function localToday(){return isoLocal(new Date())}
 function nextBatchISO(batch){const today=new Date();today.setHours(12,0,0,0);today.setDate(today.getDate()+(weekdays[batch]-today.getDay()+7)%7);return isoLocal(today)}
@@ -1369,8 +1374,8 @@ function summarySheetXml(records,opts={}){
    const storeForCell=opts.columnStores?opts.columnStores[ci]||'':opts.storeCols!=null&&ci>=opts.storeCols&&ci<opts.storeCols+stores.length?
     stores[ci-opts.storeCols]:opts.storeField!=null&&ri>0?String(r[opts.storeField]||''):'';
    const index=stores.indexOf(storeForCell);
-   const style=opts.storeSummary&&ci>0&&typeof v==='number'&&v===0?' s="14"':
-    opts.confirmation&&ri>1&&ci===6?' s="12"':opts.confirmation&&ri>1&&ci===7?' s="13"':
+   const style=opts.storeSummary&&ci>0&&typeof v==='number'&&v===0?' s="'+(stores.length+5)+'"':
+    opts.confirmation&&ri>1&&ci===6?' s="'+(stores.length+3)+'"':opts.confirmation&&ri>1&&ci===7?' s="'+(stores.length+4)+'"':
     index>=0?' s="'+(3+index)+'"':ri===0?' s="1"':ri>0&&ri<headerLimit?' s="2"':'';
    if(typeof v==='number'&&Number.isFinite(v))return '<c r="'+reference+'"'+style+'><v>'+v+'</v></c>';
    return '<c r="'+reference+'"'+style+' t="inlineStr"><is><t xml:space="preserve">'+summaryXmlEscape(v)+'</t></is></c>';
@@ -1399,13 +1404,13 @@ function newCloudPasteRows(source=importState.demand.flatMap(f=>f.entries),alloc
  }
  if(!byRow.size)throw Error('貼雲端：沒有可核對的雲端商品列');
  const last=Math.max(...byRow.keys()),result=[];
- const cloudStores=['信義','西門','ATT','文心','南西','光復','民族','板橋','大隆','中清'];
+ const cloudStores=stores;
  for(let row=6;row<=last;row++){
   const sku=byRow.get(row);
-  if(!sku){result.push(Array(10).fill(''));continue}
+  if(!sku){result.push(Array(stores.length).fill(''));continue}
   const item=actual.get(sku);if(!item)throw Error('貼雲端：缺少配貨 SKU '+sku);
   result.push(cloudStores.map(store=>{
-   if(store==='中清')return 0;
+   
    const i=stores.indexOf(store);if(i<0)throw Error('貼雲端：門市欄位異常 '+store);
    const qty=Number(item.qty[i]||0);if(!Number.isInteger(qty)||qty<0)throw Error('貼雲端：配貨數異常 '+sku);
    return qty;
@@ -1423,7 +1428,7 @@ function summaryXlsxBlob(mainRows,detailRows,options={}){
   '_rels/.rels':'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
   'xl/workbook.xml':'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="配貨總覽" sheetId="1" r:id="rId1"/><sheet name="數量確認" sheetId="2" r:id="rId2"/></sheets></workbook>',
   'xl/_rels/workbook.xml.rels':'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
-  'xl/styles.xml':'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="11"/><color rgb="FF302B29"/><name val="Arial"/></font></fonts><fills count="12"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF1EDE9"/><bgColor indexed="64"/></patternFill></fill>'+colors.map(c=>'<fill><patternFill patternType="solid"><fgColor rgb="FF'+c.slice(1).toUpperCase()+'"/><bgColor indexed="64"/></patternFill></fill>').join('')+'</fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="12"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'+colors.map((c,i)=>'<xf numFmtId="0" fontId="0" fillId="'+(i+3)+'" borderId="0" xfId="0" applyFill="1"/>').join('')+'</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
+  'xl/styles.xml':'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="11"/><color rgb="FF302B29"/><name val="Arial"/></font></fonts><fills count="13"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF1EDE9"/><bgColor indexed="64"/></patternFill></fill>'+colors.map(c=>'<fill><patternFill patternType="solid"><fgColor rgb="FF'+c.slice(1).toUpperCase()+'"/><bgColor indexed="64"/></patternFill></fill>').join('')+'</fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="13"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'+colors.map((c,i)=>'<xf numFmtId="0" fontId="0" fillId="'+(i+3)+'" borderId="0" xfId="0" applyFill="1"/>').join('')+'</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
   'xl/worksheets/sheet1.xml':summarySheetXml(mainRows,{headerLimit:4,storeCols:3}),
   'xl/worksheets/sheet2.xml':summarySheetXml(detailRows,options.floorSummary?{storeSummary:true,columnStores:options.floorSummary.columnStores,merges:options.floorSummary.merges}:options.storeSummary?{storeCols:1,storeSummary:true}:options.confirmation?{confirmation:true,headerLimit:2,merges:options.merges||[]}:{storeField:detailRows[0]?.[0]==='門市'?0:2})
  };
@@ -1431,25 +1436,25 @@ function summaryXlsxBlob(mainRows,detailRows,options={}){
   entries['[Content_Types].xml']=entries['[Content_Types].xml'].replace('</Types>','<Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>');
   entries['xl/workbook.xml']=entries['xl/workbook.xml'].replace('</sheets>','<sheet name="貼雲端" sheetId="3" r:id="rId4"/></sheets>');
   entries['xl/_rels/workbook.xml.rels']=entries['xl/_rels/workbook.xml.rels'].replace('</Relationships>','<Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet3.xml"/></Relationships>');
-  const cloudHeader=[...stores,'中清'];
+  const cloudHeader=[...stores];
   let cloudXml=summarySheetXml([cloudHeader,...options.cloudRows]);
-  cloudXml=cloudXml.replace(/<row r="1"[^>]*>[\s\S]*?<\/row>/,row=>row.replace(/<c r="([A-J])1" s="1"/g,(_,letter)=>'<c r="'+letter+'1" s="'+(15+letter.charCodeAt(0)-65)+'"'));
+  cloudXml=cloudXml.replace(/<row r="1"[^>]*>[\s\S]*?<\/row>/,row=>row.replace(/<c r="([A-J])1" s="1"/g,(_,letter)=>'<c r="'+letter+'1" s="'+(stores.length+6+letter.charCodeAt(0)-65)+'"'));
   entries['xl/worksheets/sheet3.xml']=cloudXml;
  }
  // All generated summary Excel cells are horizontally and vertically centered.
  let styleXml=entries['xl/styles.xml'];
- styleXml=styleXml.replace('<fills count="12">','<fills count="15">').replace('</fills>',
+ styleXml=styleXml.replace('<fills count="13">','<fills count="16">').replace('</fills>',
   '<fill><patternFill patternType="solid"><fgColor rgb="FFF4E8DB"/></patternFill></fill>'+
   '<fill><patternFill patternType="solid"><fgColor rgb="FFD9BA9E"/></patternFill></fill>'+
   '<fill><patternFill patternType="solid"><fgColor rgb="FF808080"/></patternFill></fill></fills>');
- styleXml=styleXml.replace('<cellXfs count="12">','<cellXfs count="15">').replace('</cellXfs>',
-  '<xf numFmtId="0" fontId="0" fillId="12" borderId="0" xfId="0" applyFill="1"/>'+
+ styleXml=styleXml.replace('<cellXfs count="13">','<cellXfs count="16">').replace('</cellXfs>',
   '<xf numFmtId="0" fontId="0" fillId="13" borderId="0" xfId="0" applyFill="1"/>'+
-  '<xf numFmtId="0" fontId="0" fillId="14" borderId="0" xfId="0" applyFill="1"/></cellXfs>');
+  '<xf numFmtId="0" fontId="0" fillId="14" borderId="0" xfId="0" applyFill="1"/>'+
+  '<xf numFmtId="0" fontId="0" fillId="15" borderId="0" xfId="0" applyFill="1"/></cellXfs>');
  styleXml=styleXml.replace(/<xf([^>]*?)\/>/g,(_,attrs)=>'<xf'+attrs+' applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>');
  if(options.cloudRows){
-  styleXml=styleXml.replace('<fills count="15">','<fills count="16">').replace('</fills>','<fill><patternFill patternType="solid"><fgColor rgb="FFEEEEEE"/></patternFill></fill></fills>');
-  styleXml=styleXml.replace('<cellXfs count="15">','<cellXfs count="25">').replace('</cellXfs>',Array.from({length:10},(_,i)=>'<xf numFmtId="0" fontId="1" fillId="'+(i===9?15:i+3)+'" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>').join('')+'</cellXfs>');
+  
+  styleXml=styleXml.replace('<cellXfs count="16">','<cellXfs count="26">').replace('</cellXfs>',Array.from({length:stores.length},(_,i)=>'<xf numFmtId="0" fontId="1" fillId="'+(i+3)+'" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>').join('')+'</cellXfs>');
  }
  entries['xl/styles.xml']=styleXml;
  const data=Object.entries(entries).map(([name,contents])=>{
@@ -1492,12 +1497,13 @@ downloadResult=function(){
 </script><script>
 /* v0.8.2: shared settings and SKU-based new-arrival caps */
 const newDefaultStores=['信義','西門','ATT','文心','南西','光復','民族','板橋'];
-let settingsSection='common', newConfirmed=false, includeDalong=false, zeroReasons={};
+let settingsSection='common', newConfirmed=false, includeDalong=false, includeZhongqing=false, zeroReasons={};
+ function newStoreEnabled(store){return store==='大隆'?includeDalong:store==='中清'?includeZhongqing:stores.includes(store)}
 const commonKey='pz-common-priority-v1', capKey='pz-new-sku-cap-v1';
 let commonPriority=saved.restock.priority.slice(),skuCap={kind:'percent',value:50};
 const xinyiRuleKey='pz-xinyi-restock-rule-v1';
 let xinyiRule=localStorage.getItem(xinyiRuleKey)==='normal'?'normal':'unrestricted';
-try{const v=JSON.parse(localStorage.getItem(commonKey)||'null');if(Array.isArray(v)&&v.length===stores.length&&stores.every(s=>v.includes(s)))commonPriority=v}catch(e){}
+try{const v=JSON.parse(localStorage.getItem(commonKey)||'null');if(Array.isArray(v))commonPriority=completeStorePriority(v)}catch(e){}
 try{const v=JSON.parse(localStorage.getItem(capKey)||'null');if(v&&['percent','count'].includes(v.kind)&&Number.isInteger(v.value)&&v.value>=0&&(v.kind!=='percent'||v.value<=100))skuCap=v}catch(e){}
 function saveCommonOrder(){
  commonPriority=priorityDraft.slice();
@@ -1547,7 +1553,7 @@ allocate=function(){
   const stock=Math.max(0,Math.floor(Number(r.stock)||0));
   const generalLimit=Math.max(0,stock-restockReserve(r));
   const totalLimit=mode==='new'?cap(r):xinyiRule==='unrestricted'&&!restockSpecialRule(r)?stock:generalLimit;
-  const proposed=stores.map((store,i)=>mode==='new'&&store==='大隆'&&!includeDalong?0:Number(r.demand[i]||0));
+  const proposed=stores.map((store,i)=>mode==='new'&&!newStoreEnabled(store)?0:Number(r.demand[i]||0));
   const allocated=stores.map(()=>0);
   let left=totalLimit,spentGeneral=0;
   const tasks=wednesday?(WednesdayTasks.get(r.sku)||[]):commonPriority.map(store=>({store,desired:proposed[stores.indexOf(store)]}));
@@ -1573,7 +1579,7 @@ approve=function(){
  xinyiApproveBase();
 };
 const baseSetMode082=setMode;
-setMode=function(m){baseSetMode082(m);newConfirmed=false;includeDalong=false;zeroReasons={};renderNewEntry()};
+setMode=function(m){baseSetMode082(m);newConfirmed=false;includeDalong=false;includeZhongqing=false;zeroReasons={};renderNewEntry()};
 function renderNewEntry(){
  document.getElementById('newEntry')?.remove();
  const home=document.getElementById('home');
@@ -1584,8 +1590,9 @@ function renderNewEntry(){
  }
  const bar=document.createElement('div');bar.id='newEntry';bar.className='box';bar.style.margin='12px 0';
  bar.innerHTML='<div class="row" style="gap:16px"><b>本次新品配貨門市</b><span>預設門市 8 間</span>'+
- '<label><input type="checkbox" '+(includeDalong?'checked':'')+' onchange="includeDalong=this.checked;newConfirmed=false;renderNewEntry()"> 加入大隆</label>'+
- '<span class="sub">本次共 '+(includeDalong?9:8)+' 間</span><button class="primary" onclick="confirmNewEntry()">確認門市</button>'+
+ '<label><input type="checkbox" '+(includeDalong?'checked':'')+' onchange="includeDalong=this.checked;newConfirmed=false;renderNewEntry()"> 加入大隆</label>'+ 
+  '<label><input type="checkbox" '+(includeZhongqing?'checked':'')+' onchange="includeZhongqing=this.checked;newConfirmed=false;renderNewEntry();guideRender()"> 加入中清</label>'+
+ '<span class="sub">本次共 '+stores.filter(newStoreEnabled).length+' 間</span><button class="primary" onclick="confirmNewEntry()">確認門市</button>'+
  '<span class="sub">'+(newConfirmed?'已確認':'請先確認再匯入資料')+'</span></div>';
  home.insertBefore(bar,home.querySelector('.row'));
  for(const b of home.querySelectorAll('button')){
@@ -1602,7 +1609,7 @@ sampleAllStores=function(){if(mode==='new'&&!newConfirmed){alert('請先確認�
 const originalImport082=importCsv;
 importCsv=function(e){if(mode==='new'&&!newConfirmed){alert('請先確認新品配貨門市');if(e?.target)e.target.value='';return}return originalImport082(e)};
 const originalChange082=changeQty;
-changeQty=function(i,j,v){if(mode==='new'&&stores[j]==='大隆'&&!includeDalong){alert('本次未選大隆');render();return}originalChange082(i,j,v)};
+changeQty=function(i,j,v){if(mode==='new'&&!newStoreEnabled(stores[j])){alert('本次未選'+stores[j]);render();return}originalChange082(i,j,v)};
 const originalRender082=render;
 render=function(){
  originalRender082();
@@ -1673,7 +1680,7 @@ renderSettings=function(){
  const tabs='<div class="row" style="width:100%">'+[['common','共通'],['restock','補貨'],['new','新品']].map(([id,label])=>
    '<button class="'+(settingsSection===id?'active':'')+'" onclick="settingsTab(\''+id+'\')">'+label+'</button>').join('')+'</div>';
  if(settingsSection==='common'){
-  fields.innerHTML=tabs+'<div class="box" style="width:100%"><h3>門市管理</h3><p class="sub">'+stores.map(esc).join('、')+'</p>'+
+  fields.innerHTML=tabs+'<div class="box" style="width:100%"><h3>門市管理</h3><p class="sub">'+stores.map(esc).join('、')+'</p><p class="sub">中清｜倉庫・美學公版・週日到貨（時間待確認）；配貨順序暫列最後，可調整。</p>'+
   '<button onclick="showStoreDraft082()">＋ 新增門市</button><div id="storeDraft" hidden style="margin-top:12px">'+
   '<div class="row"><label>門市 <input id="storeName" placeholder="例如 中清"></label><label>倉庫／陳列 <input id="storeZones" placeholder="例如 1F倉庫"></label>'+
   '<label>公版 <select id="storeTemplate"><option>美學</option><option>實業</option></select></label></div>'+
@@ -1997,8 +2004,8 @@ function makeImportRows(){
 function downloadImportDemo(kind){
  if(kind==='demand')download('PAZZO_需求測試.csv',makeCsv([
   ['SKU','SPU','檔期','品名','尺寸',...stores.map(st=>st==='文心'?'文心_1F倉庫':st==='光復'?'光復_2F倉庫':st)],
-  ['PZ-DEMO-001-S','PZ-DEMO-001','20261130','模擬商品','S',2,3,2,1,3,1,1,1,0],
-  ['PZ-DEMO-001-M','PZ-DEMO-001','20261130','模擬商品','M',2,3,2,1,3,1,1,1,0]
+  ['PZ-DEMO-001-S','PZ-DEMO-001','20261130','模擬商品','S',2,3,2,1,3,1,1,1,0,0],
+  ['PZ-DEMO-001-M','PZ-DEMO-001','20261130','模擬商品','M',2,3,2,1,3,1,1,1,0,0]
  ]));
  else download('PAZZO_庫存測試.csv',makeCsv([
   ['SKU','SPU','庫存','尺寸','品名'],
@@ -2015,9 +2022,9 @@ function startFromFiles(){
  try{
   if(mode==='new'&&!newConfirmed)throw Error('請先確認本次新品配貨門市');
   const parsed=makeImportRows();
-  if(mode==='new'&&!includeDalong&&parsed.some(r=>r.demand[stores.indexOf('大隆')]>0)){
-   // Explicitly ignore Dalong after warning, never silently allocate.
-   document.getElementById('importStatus').textContent='本次未選大隆，已保留來源需求但不分配大隆';
+  if(mode==='new'){
+   const excluded=stores.filter((s,i)=>!newStoreEnabled(s)&&parsed.some(r=>r.demand[i]>0));
+   if(excluded.length)document.getElementById('importStatus').textContent='本次未選'+excluded.join('、')+'，已保留來源需求但不分配';
   }
   allocationTestOnly=false;rows=parsed;allocate();setStep('work');
  }catch(err){alert('無法開始配貨：'+err.message);renderImportState()}
@@ -2171,7 +2178,8 @@ function guideNewStore(value){
  const x=String(value??'').replace(/[\s　_-]/g,'').replace(/PAZZO|實體|門市|百貨|店|館|專櫃/g,'').toUpperCase();
  return stores.find(y=>x===y.toUpperCase())||'';
 }
-function guideNewDemandTable(data,source){
+function guideNewStoreColumnsValid(cols){return Array.isArray(cols)&&[stores.length-1,stores.length].includes(cols.length)&&cols.every((x,i)=>x.store===stores[i])}
+ function guideNewDemandTable(data,source){
  // The workbook has TWO operational-confirmation quantity blocks.
  // Use the later 【2】 block (normally AB:AJ, around column AD), identified by
  // the nearby "確認完成" label. Checkbox state is deliberately NEVER checked.
@@ -2194,7 +2202,7 @@ function guideNewDemandTable(data,source){
  if(originalMarkers.length!==1)throw Error(source+'：無法唯一辨識【1】門市原始叫貨區塊');
  const originalMarker=originalMarkers[0];let originalHeader=null;
  for(let r=originalMarker.r+1;r<=Math.min(originalMarker.r+5,data.length-1);r++){const cols=[];for(let c=originalMarker.c;c<marker.c;c++){const v=String(data[r]?.[c]??'').trim();if(v==='合計'||v==='總計')break;const store=guideNewStore(v);if(store)cols.push({store,c})}if(!originalHeader||cols.length>originalHeader.length)originalHeader=cols}
- if(!originalHeader||originalHeader.length!==stores.length||originalHeader.some((x,i)=>x.store!==stores[i]))throw Error(source+'：【1】原始叫貨門市欄位無法完整核對');
+ if(!guideNewStoreColumnsValid(originalHeader))throw Error(source+'：【1】原始叫貨門市欄位無法完整核對');
  const originalColumns=new Map(originalHeader.map(x=>[x.store,x.c]));
  let endCol=top.length;
  for(let c=marker.c+1;c<top.length;c++){
@@ -2208,15 +2216,14 @@ function guideNewDemandTable(data,source){
    const value=String(data[r]?.[c]??'').trim();
    if(value==='合計'||value==='總計')break;
    const store=guideNewStore(value);
-   if(!store)continue; // e.g. 中清 is not yet active
+   if(!store)continue;
    if(used.has(store))throw Error(source+'：【2】區塊重複門市 '+store);
    used.add(store);cols.push({store,c});
   }
   if(!header||cols.length>header.cols.length)header={r,cols};
  }
- if(!header||header.cols.length!==stores.length||
-    header.cols.some((x,i)=>x.store!==stores[i]))
-  throw Error(source+'：【2】無法完整核對九間門市欄位，停止辨識');
+ if(!header||!guideNewStoreColumnsValid(header.cols)||header.cols.length!==originalHeader.length)
+  throw Error(source+'：【2】無法完整核對門市欄位（中清可省略；兩區塊須一致），停止辨識');
  // Product identity and attributes are in the left-side header, before 【2】.
  const headers=[];
  for(let r=0;r<=Math.min(header.r+2,data.length-1);r++){
@@ -2288,7 +2295,7 @@ function guideNewDemandTable(data,source){
 function guideHeader(data,kind,source){
  const found=data.findIndex((row,i)=>i<35&&row.some(v=>/^(條碼|SKU|品號|貨號|\*貨號\(13碼\))$/i.test(String(v||'').trim()))&&
  (kind==='stock'?row.some(v=>/^(庫存|現貨庫存|可用庫存|庫存數量|現貨數量|可配庫存)$/i.test(String(v||'').trim())):
- row.some(v=>/補貨需求|營運確認數|叫貨數量|^數量$|^需求$|^(信義|西門|ATT|文心|南西|光復|民族|板橋|大隆)/i.test(String(v||'').trim()))));
+ row.some(v=>/補貨需求|營運確認數|叫貨數量|^數量$|^需求$|^(信義|西門|ATT|文心|南西|光復|民族|板橋|大隆|中清)/i.test(String(v||'').trim()))));
  if(found<0)throw Error(source+'：缺少可辨識的貨號與'+(kind==='stock'?'庫存':'需求')+'表頭');
  return {head:data[found].map(x=>String(x??'').trim()),records:data.slice(found+1),headerRow:found+1};
 }
@@ -2632,8 +2639,9 @@ renderNewEntry=function(){
  const home=document.getElementById('home'),bar=document.createElement('div');
  bar.id='newEntry';bar.className='box';bar.style.margin='12px 0';
  bar.innerHTML='<div class="row" style="gap:12px;align-items:center"><b>本次新品配貨門市</b><span>預設 8 間</span>'+
- '<label><input type="checkbox" '+(includeDalong?'checked':'')+' onchange="includeDalong=this.checked;newConfirmed=false;renderNewEntry();guideRender()"> 加入大隆</label>'+
- '<span>共 '+(includeDalong?9:8)+' 間</span>'+
+ '<label><input type="checkbox" '+(includeDalong?'checked':'')+' onchange="includeDalong=this.checked;newConfirmed=false;renderNewEntry();guideRender()"> 加入大隆</label>'+ 
+  '<label><input type="checkbox" '+(includeZhongqing?'checked':'')+' onchange="includeZhongqing=this.checked;newConfirmed=false;renderNewEntry();guideRender()"> 加入中清</label>'+
+ '<span>共 '+stores.filter(newStoreEnabled).length+' 間</span>'+
  '<button class="primary" onclick="confirmNewEntry()">確認門市</button>'+
  '<span class="sub">'+(newConfirmed?'已確認':'尚未確認')+'</span></div>';
  const before=document.getElementById('guidedArea')||home.querySelector('.guide-tools')||home.querySelector('.row');
@@ -2661,7 +2669,7 @@ guideMount();
 const restockDayNames=['週日','週一','週二','週三','週四','週五','週六'];
 const restockAllowedWeekdays={
  信義:[3,5,0],西門:[4,5,0],ATT:[3,5,0],文心:[4,5,0],
- 南西:[4,5,0],光復:[3,5,0],民族:[4,5,0],板橋:[3,5,0],大隆:[4,5,0]
+ 南西:[4,5,0],光復:[3,5,0],民族:[4,5,0],板橋:[3,5,0],大隆:[4,5,0],中清:[0]
 };
 const restockArrivalConfig={expanded:false,auditExpanded:null,orderDate:'',arrivals:[],
  initialized:false,saved:false,savedAt:'',storageError:'',codeExpanded:null,overrides:{},dateChangeInternal:false,editingDay:1,weekly:{}};
@@ -3012,7 +3020,7 @@ function restockAuditMarkup(){
    '<div>Excel 分頁：'+esc(source)+'</div>'+
    '<div>分頁日期：'+esc(selected)+'</div>'+
    (store&&restockOrderWeekday()===1?
-    '<div>常態到貨：'+(restockAllowedWeekdays[store]?.includes(3)?'週三':'週四')+'</div>':'')+
+    '<div>常態到貨：'+(store==='中清'?'週日':restockAllowedWeekdays[store]?.includes(3)?'週三':'週四')+'</div>':'')+
    '<div>⚠ '+esc(r.reason?.startsWith('需求讀取失敗')?'請確認補貨分頁':r.date?'請確認 '+Number(r.date.slice(5,7))+'/'+Number(r.date.slice(8))+' 到貨': '請確認補貨分頁')+'</div><details class="sub"><summary>詳細原因</summary>'+esc(r.reason)+'</details>'+fix+'</div>';
  }).join('');
  return '<section class="restock-audit"><button type="button" class="restock-arrival-title" aria-expanded="'+expanded+
@@ -3387,9 +3395,9 @@ clearImportState=function(){restockArrivalOriginalClear();if(mode==='restock'){r
 /* v0.8.9 new arrival workbook: grouped horizontal store headers and SKU-level editing.
    Restock preview/render/approval deliberately continue to use the previous path. */
 function newNoStock(row){return Number(row.stock||0)===0}
-function newNoDemand(row){return row.demand.every((qty,i)=>stores[i]==='大隆'&&!includeDalong||Number(qty||0)===0)}
+function newNoDemand(row){return row.demand.every((qty,i)=>!newStoreEnabled(stores[i])||Number(qty||0)===0)}
 function newAutoZero(row){return newNoStock(row)||newNoDemand(row)}
-function newActiveStore(i){return i>=0&&i<stores.length&&(stores[i]!=='大隆'||includeDalong)}
+function newActiveStore(i){return i>=0&&i<stores.length&&newStoreEnabled(stores[i])}
 function newAllowedQty(row,i){return row.blocked||newAutoZero(row)||!newActiveStore(i)?0:Math.max(1,Number(row.demand[i]||0))}
 function restockPhysicalLimit(row){return Math.max(0,Math.floor(Number(row.stock)||0))}
 function allocationReviewLimit(row){return mode==='restock'?restockPhysicalLimit(row):cap(row)}
@@ -3416,9 +3424,9 @@ function newManualAllowed(row,i){
 function newBasicShortage(row){return !row.blocked&&!newAutoZero(row)&&stores.some((_,i)=>newActiveStore(i)&&!Number(row.qty[i]||0))}
 function newQtyTotal(row){return row.qty.reduce((sum,x)=>sum+Number(x||0),0)}
 function newVisibleDemand(row,storeIndex){return row.blocked&&!newNoStock(row)?0:Number(row.demand[storeIndex]||0)}
-function newDemandTotal(row){return row.demand.reduce((sum,x,i)=>sum+(stores[i]==='大隆'&&!includeDalong?0:newVisibleDemand(row,i)),0)}
+function newDemandTotal(row){return row.demand.reduce((sum,x,i)=>sum+(!newStoreEnabled(stores[i])?0:newVisibleDemand(row,i)),0)}
 // Store-specific, hue-preserving darker shades for warehouse/display cells.
-const newStoreZoneColors=['#e7a4ad','#eab38b','#ecd27b','#a6d7ac','#a5c8ed','#c4ade8','#e9ac75','#d5a0c7','#bea69c'];
+const newStoreZoneColors=['#e7a4ad','#eab38b','#ecd27b','#a6d7ac','#a5c8ed','#c4ade8','#e9ac75','#d5a0c7','#bea69c','#a9c6bd'];
 function newStoreZoneColor(store){return newStoreZoneColors[stores.indexOf(store)]||'#d1c4b9'}
 function newStoreParts(store){return newZonePairs[store]?.length>1?['需求','實際','倉庫','陳列']:['需求','實際']}
 function newZoneState(row,store){
@@ -3440,7 +3448,7 @@ zoneForSKU=function(row,store){return mode==='new'?newZoneState(row,store):newZo
 function newSetQty(ri,si,textValue){
  const row=rows[ri],qty=Number(textValue),store=stores[si];
  if(!row||!Number.isInteger(qty)||qty<0||row.blocked||newNoStock(row)||qty>newManualAllowed(row,si)||
-   (store==='大隆'&&!includeDalong)){
+   !newStoreEnabled(store)){
   alert('實際件數須為非負整數，且不得超過庫存配貨上限');render();return;
  }
  const before=row.qty[si];if(before===qty)return;
@@ -3484,7 +3492,7 @@ function newGridIssues(){
 }
 /* On-demand one-sheet snapshot of the current new-arrival allocation, with no approval or state changes. */
 function newDetailRows(){
- const active=stores.filter(store=>store!=='大隆'||includeDalong);
+ const active=stores.filter(newStoreEnabled);
  const headers=['品號','貨號','品名','顏色','尺寸','可叫數','庫存','EC剩餘','配貨數','總叫數','歸零原因'];
  for(const store of active)headers.push(...newStoreParts(store).map(part=>store+'_'+part));
  const sorted=rows.slice().sort((a,b)=>newCompareNineCode(a.spu,b.spu)||
@@ -3515,7 +3523,7 @@ function newDetailRows(){
 }
 function newDetailsWorkbook(records,options={}){
  // Only the independent details export gets grouped two-tier headers and store colors.
- const active=options.activeStores||stores.filter(store=>store!=='大隆'||includeDalong);
+ const active=options.activeStores||stores.filter(newStoreEnabled);
  const storeParts=options.storeParts||newStoreParts;
  const metaCount=11,header1=records[0].slice(0,metaCount),header2=Array(metaCount).fill('');
  const groups=[],columnStyles=Array(metaCount).fill(0),merges=[];
@@ -3715,7 +3723,7 @@ function newWorkbenchRender(){
  rows.forEach((row,index)=>{if(!groups.has(row.spu))groups.set(row.spu,[]);groups.get(row.spu).push({row,index})});
  const sortedGroups=[...groups.entries()].sort(([a],[b])=>newCompareNineCode(a,b));
  for(const [,items] of sortedGroups)items.sort((a,b)=>String(a.row.color||'').localeCompare(String(b.row.color||''),'zh-Hant'));
- const activeStores=stores.filter(store=>store!=='大隆'||includeDalong);
+ const activeStores=stores.filter(newStoreEnabled);
  const actions=document.getElementById('workActions');
  if(actions){
   actions.style.display='flex';
@@ -4067,7 +4075,7 @@ render=function(){
 
 /* Compact new-arrival status notes. Use actual SKU allocations for every participating store. */
 function newMissingNotes(){
- const active=stores.filter(store=>store!=='大隆'||includeDalong);
+ const active=stores.filter(newStoreEnabled);
  const bySpu=new Map();
  for(const r of rows){if(!bySpu.has(r.spu))bySpu.set(r.spu,[]);bySpu.get(r.spu).push(r)}
  const notes=[];
@@ -4656,6 +4664,7 @@ function directOrderHeader(data){
   for(let c=0;c<labels.length;c++)if(guideNewStore(labels[c])===stores[0]){
    let pos=c;const layout=[],errors=[];
    for(const g of directOrderLayout){
+    if(g.store==='中清'&&guideNewStore(labels[pos])!=='中清')break; // legacy nine-store workbooks remain valid
     if(guideNewStore(labels[pos])!==g.store){errors.push(g.store+'：缺少或順序不符的門市表頭（'+summaryExcelCol(pos)+'欄）');break}
     const item={store:g.store,total:pos++};
     if(g.split){
@@ -4665,7 +4674,6 @@ function directOrderHeader(data){
     layout.push(item);
    }
    if(errors.length){if(layout.length>=2)problems.push(...errors);continue}
-   if(labels[pos]==='中清')pos++;
    if(guideNewStore(labels[pos])||labels[pos]==='倉庫'||labels[pos]==='陳列'){problems.push('門市區塊末尾有重複或多餘分區');continue}
    // A column is the authoritative SKU source; merged or alternate headers do not determine identity.
    const meta={sku:0};const patterns={period:/^檔期$/,name:/^(品名|商品名稱)$/,color:/^顏色$/,size:/^(尺寸|尺碼|SIZE)$/i};
@@ -4730,7 +4738,7 @@ function directOrderParse(data,source){
 function directOrderTotals(items){
  let total=0,files=0;
  const byStore=directOrderLayout.map(g=>{
-  const zones=newZonePairs[g.store],values=zones.map(z=>items.reduce((sum,r)=>sum+Number(r.zoneManual[g.store][z]||0),0));
+  const zones=newZonePairs[g.store],values=zones.map(z=>items.reduce((sum,r)=>sum+Number(r.zoneManual[g.store]?.[z]||0),0));
   const qty=values.reduce((a,b)=>a+b,0);total+=qty;files+=values.filter(n=>n>0).length;
   return {store:g.store,warehouse:values[0],display:values.length>1?values[1]:null,total:qty};
  });
@@ -4818,7 +4826,7 @@ function directOrderConfirm(){
  if(mode!=='new'||newEntryPath!=='direct'||directOrderStage!==2||!directOrderDateConfirmed||!directOrderData||!validISO(directOrderDate))return;
  // Manual distribution is already approved by the user; do not invoke automatic allocation or its caps.
  rows=directOrderData.rows.map(r=>({...r,period:directOrderDate,qty:r.qty.slice(),demand:r.qty.slice(),zoneManual:JSON.parse(JSON.stringify(r.zoneManual))}));
- includeDalong=rows.some(r=>r.qty[stores.indexOf('大隆')]>0);newConfirmed=true;allocationTestOnly=false;
+ includeDalong=rows.some(r=>r.qty[stores.indexOf('大隆')]>0);includeZhongqing=rows.some(r=>r.qty[stores.indexOf('中清')]>0);newConfirmed=true;allocationTestOnly=false;
  setStep('result');renderBreakdown();updateResultMetrics();
  document.getElementById('missing').innerHTML='';
  document.getElementById('resultTemplates').open=false;
