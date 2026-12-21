@@ -2726,6 +2726,12 @@ function restockArrivalReset(){
   // This prevents yesterday's batch silently becoming the next order.
   if(storedDate===restockLocalISO(today))batchDate=storedDate;
   restored=restockSavedWeekdays();
+  if(!restored){
+   const weekly=restockWeeklyDefaults(),savedAt=new Date().toISOString();
+   localStorage.setItem(restockArrivalStorageKey,JSON.stringify({version:3,weekly,savedAt}));
+   restored=restockSavedWeekdays();
+   if(!restored||JSON.stringify(restored.weekly)!==JSON.stringify(weekly))throw Error('預設到貨日寫入後核對失敗');
+  }
  }catch(e){storageError='無法讀取已儲存的到貨日設定：'+e.message}
  c.orderDate=batchDate;
  c.weekly=restored?Object.fromEntries([1,2,3,4,5].map(d=>[d,[...new Set(restored.weekly[d])]])):restockWeeklyDefaults();
@@ -2735,7 +2741,7 @@ function restockArrivalReset(){
  c.editingDay=restockIsoDay(c.orderDate);
  c.overrides={};c.expanded=false;c.auditExpanded=null;c.codeExpanded=null;c.initialized=true;
  restockApplyActiveDay();
- guided.date=c.orderDate;guided.dateConfirmed=c.saved;
+ guided.date=c.orderDate;guided.dateConfirmed=c.saved&&c.arrivals.length>0;
 }
 function restockArrivalDirty(settingsChanged=true){
  const config=restockArrivalConfig;if(settingsChanged)config.saved=false;config.overrides={};
