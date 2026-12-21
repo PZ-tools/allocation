@@ -393,7 +393,11 @@ approve=function(){previousApproveLine();if(step==='result'){document.getElement
 const originalTemplateFiles = new Map();
 const templateDbName = 'pz-allocation-local-templates-v1';
 const templateSaved = new Set(),templateErrors=new Map();
-let templateReadyPromise,templateBusy=false;
+let templateReadyPromise,templateBusy=false,templatePersistence='';
+async function requestTemplatePersistence(){
+ try{const storage=navigator.storage;if(!storage?.persist)return;const granted=await storage.persisted?.()||await storage.persist();templatePersistence=granted?'已取得瀏覽器持久保存權限。':'瀏覽器未授予持久保存權限，仍使用本機資料庫。';}catch(e){templatePersistence='無法確認瀏覽器持久保存權限。';}
+ displayTemplateStatus();
+}
 function openTemplateDb(){
  return new Promise((resolve,reject)=>{
   if(!('indexedDB' in window)){reject(new Error('此瀏覽器不支援本機範本保存'));return}
@@ -430,7 +434,7 @@ function templateExportStatus(note,ok=false){
 function displayTemplateStatus(note=''){
  const e=document.getElementById('templateInfo');if(!e)return;
  const labels=[['實業','實業轉撥單模版'],['美學','美學平台資料模版']];
- const info='公版僅保存在相同瀏覽器及網站來源；版本更新與模式切換不需重選。清除網站資料、無痕模式或更換瀏覽器可能需重選。';
+ const info='公版僅保存在相同瀏覽器及網站來源；版本更新與模式切換不需重選。清除網站資料、無痕模式或更換瀏覽器可能需重選。'+templatePersistence;
  e.innerHTML='<div class="row" style="gap:8px;align-items:center"><b>本機範本狀態：</b>'+
  labels.map(([key,name])=>'<span class="pill">'+name+'：'+(templateSaved.has(key)?'✓ 已保存並核對':originalTemplateFiles.has(key)?'⚠ 僅本次可用':templateBusy?'讀取中':'尚未設定')+'</span>').join('')+
  '<span class="sub" style="font-size:12px">'+info+'</span></div>'+
@@ -456,11 +460,21 @@ async function restoreOriginalTemplates(){
  }finally{templateBusy=false;displayTemplateStatus()}
 }
 templateReadyPromise=restoreOriginalTemplates();
+document.getElementById('resultTemplates')?.addEventListener('toggle',async function(){
+ if(!this.open)return;
+ await templateReadyPromise;
+ if(!templateBusy&&['實業','美學'].some(k=>!originalTemplateFiles.has(k)))await restoreOriginalTemplates();
+});
+window.addEventListener('focus',async()=>{
+ await templateReadyPromise;
+ if(!templateBusy&&['實業','美學'].some(k=>!originalTemplateFiles.has(k)))await restoreOriginalTemplates();
+});
 async function inspectOriginalTemplates(event){
  await templateReadyPromise;
  const input=event.target,selected=Array.from(input.files||[]);
  if(!selected.length)return;
  const failed=[];let added=0;
+ void requestTemplatePersistence();
  templateBusy=true;displayTemplateStatus('正在辨識並保存公版…');
  try{
   for(const file of selected){
