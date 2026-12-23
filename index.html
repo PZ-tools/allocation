@@ -898,11 +898,29 @@ function currentPeriodISO(){
  if(allocationTestOnly)return nextBatchISO('sun');
  throw Error('新品正式輸出需要有效檔期日期（例如 20261130）');
 }
+function restockKnownZones(store){return [...new Set([...(restockZoneCatalog[store]||[]),...(newZonePairs[store]||[])])]}
+function restockBatchZones(store){
+ const actual=new Set();
+ for(const r of rows)for(const [z,n] of Object.entries(r.zoneDemand?.[store]||{}))if(z&&Number(n)>0)actual.add(z);
+ return actual.size?[...actual].sort((a,b)=>Number(a.includes('陳列'))-Number(b.includes('陳列'))||a.localeCompare(b,'zh-Hant',{numeric:true})):(restockZoneCatalog[store]||[]).filter(z=>z.includes('倉庫'));
+}
+function restockResolveZone(store,label,floor){
+ const raw=String(label||'').replace(/[\s　]/g,'').toUpperCase(),kind=raw.includes('陳列')?'陳列':'倉庫';
+ const explicit=/(B?\d+)\s*(?:F|樓)/i.exec(raw)?.[1];
+ const entered=/^(B?\d+)(?:F|樓)?$/i.exec(String(floor||'').trim())?.[1]?.toUpperCase();
+ if(explicit&&entered&&explicit!==entered)return {zone:'',issue:true};
+ if(explicit||entered)return {zone:(explicit||entered)+'F'+kind,issue:false};
+ const candidates=restockKnownZones(store).filter(z=>z.includes(kind));
+ if(candidates.length===1)return {zone:candidates[0],issue:false};
+ if(!raw&&kind==='倉庫'&&candidates.length===1)return {zone:candidates[0],issue:false};
+ return {zone:'',issue:true};
+}
+function restockFloorOptions(store){return [...new Set([...restockKnownZones(store).map(z=>/^(B?\d+)F/.exec(z)?.[1]).filter(Boolean),'B1','1','2','3','4','5','6'])]}
 function zoneKinds(name){return name.includes('陳列')?'display':'warehouse'}
 function demandZoneKeys(store,r){
  if(r.zoneDemand&&r.zoneDemand[store])return Object.keys(r.zoneDemand[store]);
  // 沒有來源分區時，絕不自行新增陳列。只有多倉庫的店家需要再輸入分區量。
- return restockZoneCatalog[store].filter(z=>z.includes('倉庫'));
+ return restockBatchZones(store).filter(z=>z.includes('倉庫'));
 }
 function zoneForSKU(r,store){
  const q=Number(r.qty[stores.indexOf(store)]||0);
@@ -2332,7 +2350,8 @@ impDemandTable=function(data,source){
  const storeCols=[];
  for(let i=0;i<head.length;i++)for(const store of stores){
   const col=String(head[i]??'').replace(/[\s　]/g,'');
-  if(col===store||col.startsWith(store+'_'))storeCols.push({i,store,zone:col===store?'':col.slice(store.length+1)});
+  if(col===store||col.startsWith(store+'_')||col.startsWith(store+'｜')||col.startsWith(store+'|'))storeCols.push({i,store,zone:col===store?'':col.slice(store.length+1)});
+  else if(col.startsWith(store)&&/倉庫|陳列/.test(col.slice(store.length)))storeCols.push({i,store,zone:col.slice(store.length)});
  }
  if(skuIdx<0||(!storeCols.length&&qtyIdx<0))throw Error(source+'：找不到條碼或補貨需求欄位');
  if(!storeCols.length&&storeIdx<0&&!sourceStore)throw Error(source+'：無法確認門市');
@@ -2348,14 +2367,10 @@ impDemandTable=function(data,source){
    const rawQty=String(c.value??'').trim(),qtyIssue=rawQty!==''&&!/^\d+$/.test(rawQty),qty=qtyIssue?0:Number(rawQty||0);
    if(qty===0&&!qtyIssue)continue;
    if(!stores.includes(c.store))throw Error(source+'：未知門市 '+c.store);
-   let zone=c.zone,floorIssue=false,rawFloor='';
-   if(['光復','文心'].includes(c.store)&&floorIdx>=0){
-    rawFloor=String(row[floorIdx]??'').trim();
-    const floor=/^([123])(?:\s*[Ff樓])?$/.exec(rawFloor)?.[1];
-    const allowed=c.store==='文心'?['1','2']:['2','3'];
-    if(allowed.includes(floor))zone=floor+'F'+(String(zone).includes('陳列')?'陳列':'倉庫');
-    else if(!allowed.some(f=>String(zone).startsWith(f+'F'))){floorIssue=true;zone='';}
-   }
+   const rawFloor=floorIdx>=0?String(row[floorIdx]??'').trim():'';
+   const sourceZone=c.zone||(/陳列/.test(source)?'陳列':'');
+   const resolved=restockResolveZone(c.store,sourceZone,rawFloor);
+   let zone=resolved.zone,floorIssue=resolved.issue;
    const explicitNine=codes.spu;
    const longSku=codes.sku||('待確認:'+source+':'+j);
    out.push({sku:longSku,spu:explicitNine,lookup9:explicitNine,store:c.store,zone,
@@ -2366,7 +2381,7 @@ impDemandTable=function(data,source){
       restockCodeId:source+'|'+j+'|'+c.store+'|'+zone,
       originalSku:codes.sku||codes.raw,
       originalSpu:codes.spu,
-      codeIssue:codes.reason,excelRow:row.excelRow||headerRow+j+1,floorIssue,rawFloor,qtyIssue,rawQty,originalZone:c.zone
+      codeIssue:codes.reason,excelRow:row.excelRow||headerRow+j+1,floorIssue,rawFloor,qtyIssue,rawQty,originalZone:sourceZone
      }:{})});
   }
  }
@@ -2919,7 +2934,7 @@ function restockCodeIssueText(issue){return restockIssueText(issue.row,issue.rea
 function restockCorrectData(index){
  const issue=restockDataIssues()[index];if(!issue)return;const input=issue.type==='floor'?document.querySelector('input[name="restockDataFix'+index+'"]:checked'):document.getElementById('restockDataFix'+index);if(!input){guideAlert('請先選擇正確樓層');return}
  const {file,row,type}=issue,value=String(input.value||'').trim();
- if(type==='floor'&&!(row.store==='光復'?['2','3']:['1','2']).includes(value)){guideAlert('請選擇正確樓層');return}
+ if(type==='floor'&&!restockFloorOptions(row.store).includes(value)){guideAlert('請選擇正確樓層');return}
  if(type==='qty'&&!/^\d+$/.test(value)){guideAlert('請輸入非負整數');return}
  const apply=r=>{if(r.restockCodeId!==row.restockCodeId)return;if(type==='floor'){r.zone=value+'F'+(String(r.originalZone).includes('陳列')?'陳列':'倉庫');r.floorIssue=false}else{r.qty=Number(value);r.qtyIssue=false}};
  for(const part of file.arrivalParts||[])for(const r of part.entries)apply(r);
@@ -2945,7 +2960,7 @@ function restockCodeReviewMarkup(){
    '<button class="primary" type="button" onclick="restockCorrectCode('+i+')">'+(x.reason.includes('不一致')?'確認貨號':'確認條碼')+'</button></div>'+
    '<div class="sub">僅修正本次配貨資料，不修改 Excel 原檔</div></div>';
  }).join('')+dataIssues.map((x,i)=>{
-  const row=x.row,isFloor=x.type==='floor',options=(row.store==='光復'?['2','3']:['1','2']).map(f=>'<label class="restock-floor-option"><input type="radio" name="restockDataFix'+i+'" value="'+f+'" onchange="document.getElementById(\'restockDataConfirm'+i+'\').disabled=false">'+f+'F</label>').join('');
+  const row=x.row,isFloor=x.type==='floor',options=restockFloorOptions(row.store).map(f=>'<label class="restock-floor-option"><input type="radio" name="restockDataFix'+i+'" value="'+f+'" onchange="document.getElementById(\'restockDataConfirm'+i+'\').disabled=false">'+f+'F</label>').join('');
   return '<div class="restock-audit-row" style="background:'+(colors[stores.indexOf(row.store)]||'#f5f1ec')+'">'+
    '<div class="restock-issue-title">'+esc(row.store+'｜'+x.reason)+'</div>'+restockIssueProduct(row)+
    '<div class="restock-original-value">'+(isFloor?'原始樓層：'+esc(row.rawFloor||'空白'):'原始需求：'+esc(row.rawQty||'空白'))+'</div>'+
@@ -3667,7 +3682,7 @@ function attachAllocationHelp(){
  title.appendChild(button);
 }
 /* Restock details are an independent, pre-approval export with actual named zones. */
-function restockDetailParts(store){return ['需求','實際',...(restockZoneCatalog[store]||[])]}
+function restockDetailParts(store){return ['需求','實際',...restockBatchZones(store)]}
 function restockDetailRows(){
  const headers=['品號','貨號','品名','顏色','尺寸','安全庫存','當前庫存','剩餘庫存','總需求','配貨數','分區狀態'];
  for(const store of stores)headers.push(...restockDetailParts(store).map(part=>store+'_'+part));
@@ -3682,7 +3697,7 @@ function restockDetailRows(){
   const details=[row.sku,row.spu||'',row.name||'',row.color||'',row.size||'',restockReserve(row),
    Number(row.stock||0),Number(row.stock||0)-qty,demand,qty,''];
   for(const store of stores){
-   const index=stores.indexOf(store),parts=restockZoneCatalog[store]||[];
+   const index=stores.indexOf(store),parts=restockBatchZones(store);
    const actual=Number(row.qty[index]||0),info=zoneForSKU(row,store);
    const valid=info.verified&&Object.keys(info.values).every(zone=>parts.includes(zone));
    if(actual>0&&!valid)status='待確認';
@@ -4259,7 +4274,7 @@ function restockDatedQuantitySummary(source){
  const records=[['總數'],['門市'],['到貨日'],['樓層'],['倉庫'],['陳列']],columnStores=[''],merges=[];
  const merge=(first,last,levels)=>{if(last>first)for(const level of levels)merges.push(summaryExcelCol(first)+level+':'+summaryExcelCol(last)+level)};
  for(const [i,store] of stores.entries()){
-  const catalog=restockZoneCatalog[store]||[],floorOf=z=>z.replace(/倉庫|陳列/g,'');
+  const catalog=restockBatchZones(store),floorOf=z=>z.replace(/倉庫|陳列/g,'');
   const floors=[...new Set(catalog.map(floorOf))];
   const split=['倉庫','陳列'].some(kind=>new Set(catalog.filter(z=>z.includes(kind)).map(floorOf)).size>1);
   const groups=split?floors.map(f=>({label:f,zones:catalog.filter(z=>floorOf(z)===f)})):[{label:'',zones:catalog}];
@@ -4305,7 +4320,7 @@ function restockFloorQuantitySummary(){
  if(!allocationTestOnly){const dated=restockDatedQuantitySummary(restockDedupView().rows);if(dated)return dated;}
  const records=[['總數'],['門市'],['樓層'],['倉庫'],['陳列']],columnStores=[''],merges=[];
  for(const [i,store] of stores.entries()){
-  const catalog=restockZoneCatalog[store]||[],floorOf=z=>z.replace(/倉庫|陳列/g,'');
+  const catalog=restockBatchZones(store),floorOf=z=>z.replace(/倉庫|陳列/g,'');
   const warehouseFloors=[...new Set(catalog.filter(z=>z.includes('倉庫')).map(floorOf))];
   const displayFloors=[...new Set(catalog.filter(z=>z.includes('陳列')).map(floorOf))];
   const floors=[...new Set(catalog.map(floorOf))];
