@@ -4687,7 +4687,7 @@ restockResultButtons=function(){
  document.getElementById('resultAdditional').disabled=false;
  document.getElementById('resultPreview').disabled=restockCurrentCompleted;
 };
-function restockReturnHome(){if(restockLineEditing&&!restockSaveLineEdit())return;setStep('home');guideRender()}
+function restockReturnHome(){if(restockLineEditing&&!restockSaveLineEdit())return;setStep('work')}
 const resultApproveBase=approve;
 approve=function(){resultApproveBase();if(step==='result'){updateResultMetrics();document.getElementById('resultTemplates').open=false;document.getElementById('resultLineBody').hidden=true;document.querySelector('.result-line-toggle').setAttribute('aria-expanded','false');document.getElementById('resultLineLabel').textContent='展開';document.getElementById('resultLineArrow').className='is-down';restockResultButtons();renderLineNotices()}};
 </script><script>
