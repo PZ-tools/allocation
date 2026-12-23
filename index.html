@@ -910,6 +910,7 @@ function restockResolveZone(store,label,floor){
  const entered=/^(B?\d+)(?:F|樓)?$/i.exec(String(floor||'').trim())?.[1]?.toUpperCase();
  if(explicit&&entered&&explicit!==entered)return {zone:'',issue:true};
  if(explicit||entered)return {zone:(explicit||entered)+'F'+kind,issue:false};
+ if(store==='中清'&&!explicit&&!entered&&/^(倉庫|陳列)$/.test(raw))return {zone:kind,issue:false};
  const candidates=restockKnownZones(store).filter(z=>z.includes(kind));
  if(candidates.length===1)return {zone:candidates[0],issue:false};
  if(!raw&&kind==='倉庫'&&candidates.length===1)return {zone:candidates[0],issue:false};
@@ -2327,7 +2328,7 @@ function guideNewStoreColumnsValid(cols){return Array.isArray(cols)&&[stores.len
 function guideHeader(data,kind,source){
  const found=data.findIndex((row,i)=>i<35&&row.some(v=>/^(條碼|SKU|品號|貨號|\*貨號\(13碼\))$/i.test(String(v||'').trim()))&&
  (kind==='stock'?row.some(v=>/^(庫存|現貨庫存|可用庫存|庫存數量|現貨數量|可配庫存)$/i.test(String(v||'').trim())):
- row.some(v=>/補貨需求|營運確認數|叫貨數量|^數量$|^需求$|^(信義|西門|ATT|文心|南西|光復|民族|板橋|大隆|中清)/i.test(String(v||'').trim()))));
+ row.some(v=>/補貨需求|實際補貨數量|營運確認數|叫貨數量|^數量$|^需求$|^(信義|西門|ATT|文心|南西|光復|民族|板橋|大隆|中清)/i.test(String(v||'').trim()))));
  if(found<0)throw Error(source+'：缺少可辨識的貨號與'+(kind==='stock'?'庫存':'需求')+'表頭');
  return {head:data[found].map(x=>String(x??'').trim()),records:data.slice(found+1),headerRow:found+1};
 }
@@ -2346,7 +2347,9 @@ impDemandTable=function(data,source){
  const barcodeIdx=guideIndex(head,/^(條碼|SKU|品號)$/i),nineIdx=guideIndex(head,/^(貨號|9碼貨號|九碼貨號|SPU)$/i);
  const skuIdx=barcodeIdx>=0?barcodeIdx:nineIdx;
  const storeIdx=guideIndex(head,/^(店名|門市|門市名稱)$/),zoneIdx=guideIndex(head,/^(區域|倉庫\/陳列|分區)$/),floorIdx=guideIndex(head,/^樓層$/);
- const sourceStore=impGuessedStore(source),qtyIdx=guideIndex(head,/^(門市)?補貨需求(數|數量)?$|營運確認數|^【2】實體門市叫貨營運確認數$|^(需求|數量|叫貨數量)$/);
+ const sourceStore=impGuessedStore(source),qtyIdx=guideIndex(head,/^(門市)?補貨需求(數|數量)?$|營運確認數|^【2】實體門市叫貨營運確認數$|^(需求|數量|叫貨數量)$|^(?:\d{3,8})?實際補貨數量$/);
+ const openingWarehouse=guideIndex(head,/^(?:\d{3,8})?實際補貨數量$/),openingDisplay=guideIndex(head,/^陳列箱$/);
+ const openingSplit=sourceStore==='中清'&&openingWarehouse>=0&&openingDisplay>=0;
  const storeCols=[];
  for(let i=0;i<head.length;i++)for(const store of stores){
   const col=String(head[i]??'').replace(/[\s　]/g,'');
@@ -2359,7 +2362,7 @@ impDemandTable=function(data,source){
  for(const [j,row] of records.entries()){
   const codes=restockIdentifyCodes(row,head),sku=codes.sku||codes.spu||codes.raw||'第 '+(j+2)+' 列';
   if(!row.some(v=>String(v??'').trim()))continue;
-  const choices=storeCols.length?storeCols.map(c=>({store:c.store,zone:c.zone,value:row[c.i]})):[{
+  const choices=openingSplit?[{store:sourceStore,zone:'倉庫',value:row[openingWarehouse]},{store:sourceStore,zone:'陳列',value:row[openingDisplay]}]:storeCols.length?storeCols.map(c=>({store:c.store,zone:c.zone,value:row[c.i]})):[{
    store:storeIdx<0?sourceStore:String(row[storeIdx]||'').trim(),
    zone:zoneIdx<0?impGuessedZone(source,sourceStore):String(row[zoneIdx]||'').trim(),
    value:row[qtyIdx]}];
@@ -2698,7 +2701,7 @@ guideMount();
 const restockDayNames=['週日','週一','週二','週三','週四','週五','週六'];
 const restockAllowedWeekdays={
  信義:[3,5,0],西門:[4,5,0],ATT:[3,5,0],文心:[4,5,0],
- 南西:[4,5,0],光復:[3,5,0],民族:[4,5,0],板橋:[3,5,0],大隆:[4,5,0],中清:[0]
+ 南西:[4,5,0],光復:[3,5,0],民族:[4,5,0],板橋:[3,5,0],大隆:[4,5,0],中清:[0,1,2,3,4,5,6]
 };
 const restockArrivalConfig={expanded:false,auditExpanded:null,orderDate:'',arrivals:[],
  initialized:false,saved:false,savedAt:'',storageError:'',codeExpanded:null,overrides:{},dateChangeInternal:false,editingDay:1,weekly:{}};
@@ -2851,7 +2854,7 @@ function restockArrivalMarkup(){
 }
 /* Parse varying store tab names using the saved batch dates as disambiguation. */
 function restockTabDateCandidates(tabName){
- const txt=String(tabName||'').replace(/[\s　「」]/g,'');
+ const txt=String(tabName||'').replace(/[（(][^）)]*更新[^）)]*[）)]/g,'').replace(/[\s　「」]/g,'');
  const base=new Date(restockArrivalConfig.orderDate+'T12:00:00');
  const year=base.getFullYear(),found=new Set();
  function add(y,m,d){
@@ -3055,8 +3058,8 @@ function restockAuditMarkup(){
    '<div>Excel 分頁：'+esc(source)+'</div>'+
    '<div>分頁日期：'+esc(selected)+'</div>'+
    (store&&restockOrderWeekday()===1?
-    '<div>常態到貨：'+(store==='中清'?'週日':restockAllowedWeekdays[store]?.includes(3)?'週三':'週四')+'</div>':'')+
-   '<div>⚠ '+esc(r.reason?.startsWith('需求讀取失敗')?'請確認補貨分頁':r.date?'請確認 '+Number(r.date.slice(5,7))+'/'+Number(r.date.slice(8))+' 到貨': '請確認補貨分頁')+'</div><details class="sub"><summary>詳細原因</summary>'+esc(r.reason)+'</details>'+fix+'</div>';
+    '<div>常態到貨：'+(store==='中清'?'開幕籌備期間彈性到貨':restockAllowedWeekdays[store]?.includes(3)?'週三':'週四')+'</div>':'')+
+   '<div>⚠ '+esc(r.reason?.startsWith('需求讀取失敗')?r.reason+'。請核對原始 Excel 欄位後重新匯入；未讀取的需求不可直接略過。':r.date?'請確認 '+Number(r.date.slice(5,7))+'/'+Number(r.date.slice(8))+' 到貨': '請確認補貨分頁')+'</div><details class="sub"><summary>詳細原因</summary>'+esc(r.reason)+'</details>'+fix+'</div>';
  }).join('');
  return '<section class="restock-audit"><button type="button" class="restock-arrival-title" aria-expanded="'+expanded+
   '" onclick="restockArrivalConfig.auditExpanded=!'+expanded+';guideRender()">'+
