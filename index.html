@@ -4280,7 +4280,7 @@ function restockDatedQuantitySummary(source){
   const catalog=restockBatchZones(store),floorOf=z=>z.replace(/倉庫|陳列/g,'');
   const floors=[...new Set(catalog.map(floorOf))];
   const split=['倉庫','陳列'].some(kind=>new Set(catalog.filter(z=>z.includes(kind)).map(floorOf)).size>1);
-  const groups=split?floors.map(f=>({label:f,zones:catalog.filter(z=>floorOf(z)===f)})):[{label:'',zones:catalog}];
+  const groups=catalog.some(z=>z.includes('倉庫'))&&catalog.some(z=>z.includes('陳列'))?catalog.map(z=>({label:z,zones:[z]})):split?floors.map(f=>({label:f,zones:catalog.filter(z=>floorOf(z)===f)})):[{label:'',zones:catalog}];
   const dates=[...new Set([...(datesByStore.get(store)||[]),...rows.map(r=>r.manualArrival?.[store]).filter(Boolean)])].sort();
   const buckets=new Map(dates.map(date=>[date,Object.fromEntries(catalog.map(z=>[z,0]))]));
   let expected=0;
@@ -4328,7 +4328,7 @@ function restockFloorQuantitySummary(){
   const displayFloors=[...new Set(catalog.filter(z=>z.includes('陳列')).map(floorOf))];
   const floors=[...new Set(catalog.map(floorOf))];
   const split=warehouseFloors.length>1||displayFloors.length>1;
-  const groups=split?floors.map(f=>({label:f,zones:catalog.filter(z=>floorOf(z)===f)})):[{label:'',zones:catalog}];
+  const groups=catalog.some(z=>z.includes('倉庫'))&&catalog.some(z=>z.includes('陳列'))?catalog.map(z=>({label:z,zones:[z]})):split?floors.map(f=>({label:f,zones:catalog.filter(z=>floorOf(z)===f)})):[{label:'',zones:catalog}];
   const values=Object.fromEntries(catalog.map(z=>[z,0]));
   let total=0,unknown=false;
   for(const row of rows){
