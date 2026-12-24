@@ -109,7 +109,7 @@
 <div class="result-section"><div class="result-heading"><b>01｜配貨確認</b></div><div class="result-content"><div id="resultSummary"></div><div id="zoneSummary" style="display:none"></div><div id="zoneEditor"></div><div id="missing"></div></div></div>
 <div class="result-section"><div class="result-heading"><b>02｜打單資料下載</b></div><div class="result-content"><div class="row result-downloads"><button id="resultPreview" onclick="setStep('work')">返回預覽</button><button onclick="downloadResult()">匯出配貨總覽 Excel</button><button id="downloadAllOrders" class="primary" onclick="downloadTemplateBasedFiles()">下載全門市打單 Excel ZIP</button></div><div id="exportStatus" class="sub"></div></div></div>
 <div class="result-section"><div class="result-heading"><b>03｜LINE 到貨資訊</b><div class="result-line-actions"><button class="result-copy" onclick="copyAllLine()">複製全部門市 LINE 資訊</button><button type="button" class="result-line-toggle restock-collapse-cue" aria-expanded="false" aria-controls="resultLineBody" onclick="toggleResultLine()"><span id="resultLineLabel">展開</span><span class="restock-collapse-arrow"><i id="resultLineArrow" class="is-down"></i></span></button></div></div>
-<div id="resultLineBody" class="result-content" hidden><div class="row"><span>打單日期　<b id="resultOrderDate"></b></span></div><div id="resultArrivalDates" class="sub"></div>
+<div id="resultLineBody" class="result-content" hidden><div class="row"><span>打單日期　<b id="resultOrderDate"></b></span></div><div id="resultArrivalDates" class="sub"></div><div id="newOrderNameTools" hidden style="margin:12px 0"></div>
 <div id="lineDayWrap" hidden style="display:none!important"><select id="lineBatch"><option value="wed">週三</option><option value="thu">週四</option><option value="fri">週五</option><option value="sun">週日</option></select><input id="lineDate" type="date"></div>
 <div id="restockLineEditTools" class="row" hidden style="justify-content:flex-end;margin:12px 0 0"><span id="restockLineEditStatus" class="sub" style="margin-right:auto"></span><button type="button" id="restockLineRestore" onclick="restockRestoreLine()">恢復公版</button><button type="button" id="restockLineCancel" onclick="restockCancelLineEdit()" hidden>取消</button><button type="button" id="restockLineEdit" onclick="restockToggleLineEdit()">調整到貨資訊</button></div><div id="restockLineReplaceTools" hidden style="padding:12px;background:#f8f6f3;border:1px solid #e4dcd4;border-radius:8px;margin:10px 0"><div class="row"><label><input type="radio" name="restockLineScope" value="current" checked onchange="restockChangeLineScope(this.value)"> 本批全部門市</label><label><input type="radio" name="restockLineScope" value="all" onchange="restockChangeLineScope(this.value)"> 所有批次</label></div><div class="row" style="margin-top:8px;flex-wrap:wrap"><label>原始文字 <input id="restockLineFind" type="text" value="補貨"></label><label>替換為 <input id="restockLineReplacement" type="text" placeholder="例如：蒙奇奇追加"></label><button type="button" onclick="restockReplaceLineText()">全部替換</button></div><div id="restockLineReplaceStatus" class="sub" aria-live="polite"></div></div><textarea id="lineAll" rows="12" readonly aria-label="LINE 到貨資訊"></textarea><div id="lineWarning" class="sub" style="display:none"></div></div></div>
 <div id="restockBatchResult" class="result-section" hidden></div></div>
@@ -1316,7 +1316,7 @@ downloadTemplateBasedFiles=async function(){
   templateExportStatus('正在產生並核對各門市打單 Excel…');
   if(!rows.length)throw Error('沒有配貨資料');
   const fullDate=exportDateYMD(),shortDate=fullDate.slice(4),modeName=mode==='new'?'新品':'補貨';
-  const fileRows=new Map(),problems=[];
+  const fileRows=new Map(),problems=[],nameSnapshot=JSON.parse(JSON.stringify(newOrderNames));
   for(const [ri,r] of rows.entries()){
    for(const store of stores){
     const qty=Number(r.qty[stores.indexOf(store)]||0);
@@ -1356,7 +1356,7 @@ downloadTemplateBasedFiles=async function(){
    const batchSuffix=shortDate;
    const kind=mode==='restock'&&store==='信義'&&category==='紙袋'?'紙袋':modeName;
    if(mode==='restock'&&!allocationTestOnly&&!restockDateAllowed(arrivalDate))throw Error(store+' 到貨日期與前置設定不一致');
-   const stem=orderFileStem(store,zone,batchSuffix,kind);
+   const stem=orderFileStem(store,zone,batchSuffix,kind,nameSnapshot);
    const filename=uniqueFlatOrderName(stem,flatNames,mode==='restock'?restockBatchNumber:1);
    files.push({name:filename,blob,count,store,zone,arrivalDate,kind,skus:rec.length});
   }
@@ -2086,6 +2086,7 @@ function toggleImportPanel(){
  panel.hidden=!panel.hidden;
 }
 function clearImportState(){
+ newOrderNames={all:'',stores:{}};
  importState.demand=[];importState.stock=[];importState.errors=[];importState.ready=false;
  renderImportState();
 }
@@ -4503,7 +4504,25 @@ const batchBaseApprove=approve;
 approve=function(){batchBaseApprove();if(step==='result')restockResultButtons()};
 (function(){const dlg=document.createElement('dialog');dlg.id='restockSpecialConfirm';dlg.className='help-dialog';dlg.innerHTML='<h3>特定商品庫存確認</h3><p><b>已經確定好特定商品庫存設定了ㄇ？</b></p><div class="row"><button onclick="restockSpecialConfirmBack()">返回設定</button><button class="primary" onclick="restockSpecialConfirmProceed()">確認，繼續</button></div>';document.body.appendChild(dlg);if(mode==='restock')guideRender()})();
 
-function orderFileStem(store,zone,mmdd,kind){return (store==='ATT'?'PA ATT':'PA'+store+'店')+'_'+zone+'_'+mmdd+kind}
+var newOrderNames={all:'',stores:{}};
+function newOrderLabel(store,mmdd,names=newOrderNames){return names.stores[store]||names.all||mmdd+'新品'}
+function orderFileStem(store,zone,mmdd,kind,names=newOrderNames){return (store==='ATT'?'PA ATT':'PA'+store+'店')+'_'+zone+'_'+(kind==='新品'?newOrderLabel(store,mmdd,names):mmdd+kind)}
+function newOrderNameUI(){
+ const host=document.getElementById('newOrderNameTools');if(!host)return;
+ host.hidden=mode!=='new';if(host.hidden)return;
+ const mmdd=exportDateYMD().slice(4);
+ const active=stores.filter((store,i)=>rows.some(r=>Number(r.qty[i])>0));
+ host.innerHTML='<div class="row"><label>修改打單名稱 <select id="newOrderNameScope"><option value="">全部門市</option>'+active.map(store=>'<option value="'+esc(store)+'">'+esc(store)+'</option>').join('')+'</select></label><input id="newOrderNameInput" type="text" maxlength="80" placeholder="'+esc(mmdd+'新品')+'"><button type="button" onclick="newOrderNameSave()">套用名稱</button><button type="button" onclick="newOrderNameRestore()">恢復預設名稱</button></div><p class="sub">LINE 與 Excel 檔名同步；請在下載前完成修改。'+(newOrderNames.all?' 全部：'+esc(newOrderNames.all):'')+Object.entries(newOrderNames.stores).map(([k,v])=>'｜'+esc(k)+'：'+esc(v)).join('')+'</p>';
+}
+function newOrderNameSave(){
+ if(restockZipExportBusy)return alert('請等待下載完成');
+ const scope=document.getElementById('newOrderNameScope').value,value=document.getElementById('newOrderNameInput').value.trim();
+ if(!value||/[\\/:*?"<>|\x00-\x1f]/.test(value)||/[. ]$/.test(value))return alert('請輸入有效檔名，不可包含特殊字元');
+ if(scope)newOrderNames.stores[scope]=value;else newOrderNames={all:value,stores:{}};
+ renderLineNotices();
+}
+function newOrderNameRestore(){if(restockZipExportBusy)return alert('請等待下載完成');const scope=document.getElementById('newOrderNameScope').value;if(scope)delete newOrderNames.stores[scope];else newOrderNames={all:'',stores:{}};renderLineNotices()}
+
 function uniqueFlatOrderName(stem,used,batch=1){
  const base=stem+(batch>1?String(batch):'');
  let name=base+'.xlsx',n=2;
@@ -4641,7 +4660,7 @@ function renderCanonicalNewLine(){
  const host=document.getElementById('lineAll'),warn=document.getElementById('lineWarning');
  if(!host)return;
  try{
-  const date=currentPeriodISO(),label=date.slice(5,7)+date.slice(8,10),sections=[];
+  const label=exportDateYMD().slice(4),sections=[];
   for(const store of stores){
    const index=stores.indexOf(store),totals=new Map();
    for(const row of rows){const q=Number(row.qty[index]||0);if(!q)continue;const info=zoneForSKU(row,store);if(!info.verified||Object.values(info.values).reduce((n,v)=>n+Number(v||0),0)!==q)throw Error(store+' '+row.sku+' 分區數量尚未核對');for(const [zone,n] of Object.entries(info.values))totals.set(zone,(totals.get(zone)||0)+Number(n));}
@@ -4666,6 +4685,7 @@ renderLineNotices=function(){
    host.value=restockBatchNumber>1?restockCombineLine(restockCurrentLine,restockBatchHistory.filter(x=>x.number<restockBatchNumber)):restockCurrentLine;
   }
  }else renderCanonicalNewLine();
+ newOrderNameUI();
  restockLineEditUI();
  const copy=document.querySelector('.result-copy');if(copy)copy.disabled=!document.getElementById('lineAll').value.trim();
  const order=mode==='restock'?(restockArrivalConfig.orderDate||guided.date):currentPeriodISO();
